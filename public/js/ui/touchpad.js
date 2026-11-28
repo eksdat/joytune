@@ -5,7 +5,7 @@
 import { $, el, clamp, store } from '../util.js';
 import { cfg } from '../config.js';
 import { TOUCH } from '../input.js';
-import { S, setChordSlot, chordAt, ringSlots, leadMidi, activeSong, isStrings, currentShape, pluckString } from '../music.js';
+import { S, setChordSlot, chordAt, ringSlots, leadMidi, isStrings, currentShape, pluckString } from '../music.js';
 import { STRING_LABELS } from '../fretboard.js';
 import { noteName, flatFor } from '../theory.js';
 import { changed } from '../bus.js';
@@ -112,11 +112,11 @@ export function initTouch() {
 
 /** Acordes do anel (ou da música) como botões grandes. */
 export function renderTouch() {
-  // Na tela, os acordes vão em ordem de grau (I, ii, iii…); na música, na ordem da música
-  const song = activeSong(), box = $('#tp-chords'), slots = song ? ringSlots() : [0, 2, 4, 6, 1, 3, 5, 7];
+  // Primeira linha: os quatro principais (↑ → ↓ ←, na ordem da progressão mais tocada); segunda: as diagonais
+  const box = $('#tp-chords'), slots = ringSlots();
   chordBtns = slots.map(slot => {
     const ch = chordAt(slot), b = el('button', 'tp-chord'); b.type = 'button'; b.dataset.slot = slot;
-    if (song && slot % 2) b.classList.add('extra');
+    if (slot % 2) b.classList.add('extra');
     b.append(el('b', null, ch.name), el('small', null, ch.roman));
     b.addEventListener('click', () => setChordSlot(slot, false));
     return b;

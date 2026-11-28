@@ -20,8 +20,9 @@ O caminho até aqui, em versões:
 4. **Qualquer controle.** Nem todo mundo tem controle de Xbox. Entraram a camada de normalização, a calibração para controles fora do padrão e a vista 3D com o layout de Xbox, PlayStation ou Nintendo.
 5. **PWA.** Mixer com volume por instrumento, timbres mais ricos e empacotamento para o Cloudflare Pages.
 6. **Interface de produto.** Tirei o controle em 3D e troquei por um esquema técnico em SVG, que só se mexe quando o controle de verdade se mexe. Escrevi um briefing de redesign (referência: softwares de áudio da Apple, sem cara de dashboard) e exigi auditoria e plano antes de qualquer código. A interface foi pensada para desktop, tablet e celular, não só encolhida.
-7. **Músicas e celular.** Quis tocar as músicas do Aloboi e que qualquer pessoa conseguisse usar, com ou sem controle. Entraram o modo música, o controle na tela, as instruções de pareamento no Android e no iPhone e a instalação como app.
+7. **Celular.** Quis que qualquer pessoa conseguisse usar, com ou sem controle. Entraram o controle na tela, as instruções de pareamento no Android e no iPhone e a instalação como app.
 8. **Guitarra e violão.** Quis tocar acordes como num violão. Entraram cordas com modelagem física rodando na thread de áudio, formas de acorde reais (as abertas e as com pestana que todo violonista conhece) e a batida pelos gatilhos, com a força vindo da velocidade do dedo.
+9. **Som bom para todo mundo.** Medi a saída antes de mexer em timbre e achei o problema: o volume geral ficava depois do limitador, e o compressor do navegador ainda somava ganho por conta própria, então o som estourava. Escrevi um limitador próprio na thread de áudio, equilibrei os canais por medição e troquei os acordes por conjuntos pensados para quem não estuda harmonia. As músicas deram lugar a batidas genéricas, e a guitarra ganhou amplificador, pedais, capotraste e afinações.
 
 ## Arquitetura
 
@@ -37,9 +38,10 @@ flowchart LR
   MAP --> STATE[Estado musical<br/>nota, acorde, fôlego]
   STATE --> ENG[Motor de áudio]
   SCHED[Agendador de ritmo<br/>relógio do áudio] --> ENG
-  ENG --> MIX[Mixer<br/>4 canais, efeitos e master]
-  MIX --> OUT[Saída de som]
-  MIX --> REC[Gravação]
+  ENG --> MIX[Mixer<br/>4 canais e efeitos]
+  MIX --> LIM[Compressor e limitador<br/>thread de áudio]
+  LIM --> OUT[Saída de som]
+  LIM --> REC[Gravação]
   STATE -. só leitura .-> UI[Interface em SVG<br/>60 quadros/s]
 ```
 
@@ -56,6 +58,8 @@ flowchart LR
 **Tempo real tem prioridade.** A versão anterior tinha um controle em 3D com three.js. Ele era mais de dois terços do que o app baixava e disputava o processador com a leitura do controle, então saiu. O esquema em SVG só escreve no documento quando um valor muda e não tem nenhuma animação própria: se o controle está parado, a tela está parada.
 
 **Cordas na thread de áudio.** Guitarra e violão não são amostras gravadas: cada corda é uma linha de atraso do tamanho de um período da nota (Karplus-Strong estendido). O ruído da palhetada circula por ela e um filtro no laço tira os agudos a cada volta, como a corda real perde energia. Isso roda num `AudioWorklet`, fora da thread principal, então a leitura do controle e a tela não disputam processador com o som. A afinação usa um atraso fracionário (passa-tudo de primeira ordem) e fica a menos de 0,1 cent da nota certa; cada corda da batida é agendada no relógio do áudio, com precisão de amostra. As formas de acorde vêm de um módulo só de teoria (`fretboard.js`), sem nada de navegador, testado em Node contra as formas clássicas.
+
+**A saída nunca estoura.** O fim da cadeia é um processador próprio na thread de áudio: um compressor suave que junta a mistura e um limitador que olha 5 ms à frente e baixa o volume antes do pico chegar, com teto de −1 dBFS. O volume geral fica antes dele, então subir o fader não distorce. Os compressores nativos do navegador somam ganho por conta própria; este não soma nada escondido. Os níveis de fábrica de cada canal foram acertados medindo o RMS de cada um no ritmo padrão.
 
 **Zero dependências.** Sem framework e sem biblioteca: HTML, CSS e JavaScript com módulos nativos do navegador. Não tem passo de build, nada de terceiros para confiar ou manter atualizado, e o app inteiro funciona offline.
 
@@ -80,7 +84,7 @@ Mapeamento padrão, com nomes de controle Xbox. Todos os botões podem ser troca
 | RB | Oitava acima enquanto estiver apertado |
 | Stick direito | Para os lados, curva a altura; para cima, vibrato; para baixo, som abafado |
 | R3 | Queda: a nota cai e some |
-| Stick esquerdo | Escolhe o acorde em 8 direções |
+| Stick esquerdo | Escolhe o acorde. As direções principais (↑ → ↓ ←) têm os quatro mais tocados e uma área maior; as diagonais, os vizinhos |
 | LT | Sopra o acorde atual com o timbre de harmonia |
 | L3 | Jam: ritmo com progressão de acordes automática |
 | D-pad | Bumbo, caixa, chimbal e chimbal aberto |
@@ -106,6 +110,14 @@ No topo da tela, **Melodia | Guitarra | Violão** troca o que você toca. O mapa
 
 As formas são as que um violonista usaria: acordes abertos quando existem (C = x32010, G7 = 320001) e, nos outros, a forma com pestana mais perto do começo do braço (F = 133211, B♭m7 = x13121). Na tela, sem controle, as notas viram as seis cordas: passar o dedo toca cada corda que ele cruza, e quanto mais rápido, mais forte.
 
+Em Ajustes → Guitarra (ou em **Ajustes da guitarra**, no painel Harmonia):
+
+- **Amplificador:** ganho (quanto a guitarra distorce), graves, médios e agudos.
+- **Pedais:** chorus e trêmolo, este no tempo do ritmo.
+- **Capotraste:** da casa 1 à 7. O acorde que soa é o mesmo; muda a forma da mão, com mais cordas soltas.
+- **Afinação:** padrão, meio tom abaixo ou Drop D (a 6ª corda em Ré, com o power chord de um dedo só).
+- **Velocidade da batida:** quanto tempo a palheta leva para atravessar as cordas.
+
 ### Sensibilidade dos gatilhos
 
 Em Ajustes → Controle → Gatilhos, o app descobre sozinho se os gatilhos do controle são analógicos (Xbox, PlayStation e a maioria dos GameSir) ou digitais, só liga e desliga (como o ZL e o ZR do Pro Controller da Nintendo).
@@ -123,16 +135,19 @@ Em **Tela**, ao lado do esquema, o celular vira o instrumento: quatro botões de
 
 A tela não escreve no áudio por conta própria: ela alimenta um controle virtual que passa pelo mesmo caminho do controle físico. Por isso legato, fôlego, gravação e a faixa "Agora" funcionam igual nos dois.
 
-### Modo música
+### Acordes e batidas
 
-No seletor de estilo, em **Músicas: Aloboi**, estão *Want To Love* e *Give Me More*. Escolhendo uma, o app ajusta tom, andamento, timbres e acordes, e a Jam segue a sequência da música, um acorde por compasso. Os acordes da música vão para as quatro direções principais do stick esquerdo, na ordem dela (↑ → ↓ ←), com setores largos para acertar fácil tocando junto. Nas diagonais ficam outros acordes do tom, mais apagados, para improvisar. Os botões de nota só tocam notas do acorde, então dá para tirar a melodia de ouvido sem sair da harmonia. Mudar o tom transpõe a música inteira.
+Cada direção do stick tem uma função fixa. Girando no sentido horário pelas direções principais sai a progressão mais tocada do pop: I V vi IV nas escalas maiores (C, G, Am, F em Dó) e i ♭VI ♭III ♭VII nas menores (Am, F, C, G em Lá menor). As diagonais trazem os vizinhos mais usados e ficam mais apagadas no painel. Não há acorde diminuto: é o que mais soa "errado" para quem não estuda harmonia.
 
-| Música | Tom | BPM | Acordes |
-|---|---|---|---|
-| Want To Love (Just Raw) | Lá♭ maior | 120 | D♭maj7, E♭, F, C |
-| Give Me More (Just Rawer) | Ré♭ maior | 120 | G♭maj7, G♭m, D♭, F |
+| Conjunto | Em Dó maior, de ↑ no sentido horário |
+|---|---|
+| Simples (padrão) | C, Em, G, Dm, Am, B♭, F, Fm |
+| Com sétima | Cmaj7, Em7, G7, Dm7, Am7, B♭7, Fmaj7, Fm7 |
+| Power chords | C5, E5, G5, D5, A5, B♭5, F5, A♭5 |
 
-O app guarda só tom, andamento e sequência de acordes. As melodias não são transcritas, porque são obra protegida do artista. Tom e andamento vêm da análise do Spotify; os acordes, de transcrição automática, então algum pode soar diferente da gravação. Para ajustar ou adicionar músicas, edite `public/js/songs.js`.
+O conjunto fica no painel Harmonia, em **Acordes**. A posição de cada função é a mesma nos três, então a mão aprende uma vez só.
+
+No seletor do topo estão as batidas: **Pop, Rock, Funk, Reggae, Hip-hop, House, Lo-fi, Bossa e Electro Swing**. Cada uma traz andamento, balanço, bateria, linha de baixo, acompanhamento e a sequência que a Jam toca, e escolhe os timbres que combinam com ela. Se preferir os timbres de antes, o aviso tem **Desfazer**.
 
 ## Rodar localmente
 
@@ -145,15 +160,16 @@ Abra `http://localhost:8000`. Abrir o `index.html` direto do disco não funciona
 
 ## Testes
 
-`tests/test_e2e.py` sobe um servidor local, abre o app num Chromium sem janela e simula um controle substituindo `navigator.getGamepads`. Os 157 testes conferem comportamento, não só se a página abriu:
+`tests/test_e2e.py` sobe um servidor local, abre o app num Chromium sem janela e simula um controle substituindo `navigator.getGamepads`. Mais de 160 testes conferem comportamento, não só se a página abriu:
 
 - **Som:** medem o nível de áudio de cada canal do mixer para saber se a nota soou, se parou e se o mudo silenciou.
 - **Esquema:** o botão apertado acende e apaga, o gatilho preenche na proporção da pressão, o stick acompanha o movimento e nada se mexe com o controle parado.
 - **Telas:** oito tamanhos, do monitor grande ao celular deitado, sem rolagem lateral, com os controles essenciais visíveis e alvos de toque grandes o bastante.
 - **Atualização:** o layout aguenta o HTML novo com o CSS da versão anterior (o que o cache de quem ainda não atualizou entrega), e a versão nova aparece como botão "Atualizar" até ser aplicada.
-- **Modo música:** tom, andamento e acordes de cada faixa, a Jam seguindo a ordem da música, a transposição e o link de compartilhamento levando a música.
+- **Saída:** com ritmo e sax no fôlego máximo, nenhum pico passa de −1 dBFS.
+- **Acordes e batidas:** os três conjuntos em tom maior e menor, os setores largos das direções principais, a Jam tocando a sequência do estilo, os timbres que cada estilo escolhe, o Desfazer e a configuração antiga migrando sem perder mixer e botões.
 - **Gatilhos:** detecção de gatilho analógico ou digital, sensibilidade, zona morta e fôlego fixo do gatilho digital valendo no som, não só no medidor.
-- **Guitarra e violão:** a batida toca só as cordas da forma, na ordem certa, mais forte quando o gatilho é puxado mais rápido; dedilhado, forma aguda, abafar, troca de timbre e as cordas na tela.
+- **Guitarra e violão:** a batida toca só as cordas da forma, na ordem certa, mais forte quando o gatilho é puxado mais rápido; dedilhado, forma aguda, abafar, troca de timbre, capotraste, afinação, amplificador, pedais e as cordas na tela.
 - **Tela de toque:** a nota soa enquanto o dedo está no botão, o fôlego sobe com a altura do dedo, o arraste curva a nota e o modo fica lembrado.
 - **O resto:** instruções certas para Android e iPhone, botão de instalar, calibração de um controle fora do padrão, troca de funções, gravação, link de compartilhamento, teclado e modo offline.
 
@@ -164,7 +180,7 @@ python tests/test_e2e.py
 node tests/test_fretboard.mjs
 ```
 
-`tests/test_fretboard.mjs` confere as formas de acorde em Node, sem navegador: 56 formas clássicas e uma varredura de todos os acordes em todos os tons (só notas do acorde, fundamental no baixo, no máximo quatro casas de abertura).
+`tests/test_fretboard.mjs` confere as formas de acorde em Node, sem navegador: 56 formas clássicas, power chords, capotraste e as três afinações, e uma varredura de todos os acordes em todos os tons (só notas do acorde, fundamental no baixo, no máximo quatro casas de abertura).
 
 O servidor dos testes (`tests/serve.py`) aplica as regras do `_headers`, como o Cloudflare faz, então os testes rodam com a política de segurança de produção. As capturas de tela de cada etapa ficam em `tests/out/`.
 
@@ -217,10 +233,10 @@ public/                   o app publicado
     recorder.js           gravação
     config.js             configuração, validação e links de compartilhamento
     bus.js                barramento de eventos entre lógica e interface
-    songs.js              modo música: tom, andamento e acordes de cada faixa
     fretboard.js          braço do violão: formas de acorde (só teoria, roda também no Node)
     guitar.js             guitarra e violão: timbres, batida e dedilhado
     worklets/strings.js   as seis cordas, na thread de áudio
+    worklets/master.js    compressor e limitador da saída, na thread de áudio
     ui/                   componentes visuais: esquema, controle na tela, harmonia, mixer, ajustes, instalação
   sw.js                   cache offline
   manifest.webmanifest    instalação como app
@@ -239,7 +255,6 @@ CHANGELOG.md              o que mudou em cada versão
 - Em navegadores sem AudioWorklet, guitarra e violão tocam com um som mais simples.
 - A latência mostrada em Ajustes → Som é uma estimativa a partir do que o navegador informa, não uma medição.
 - Funciona melhor em Chrome e Edge. No Safari, a leitura de controles varia entre versões.
-- No modo música, os acordes vêm de transcrição automática e não foram conferidos nota a nota com a gravação.
 
 ## Próximos passos
 

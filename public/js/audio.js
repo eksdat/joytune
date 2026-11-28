@@ -8,10 +8,16 @@ export const faderGain = v => Math.pow(v / 100, 2) * 1.6;
 export const toDb = g => g <= 0.0001 ? '−∞' : (20 * Math.log10(g)).toFixed(1);
 export { driveCurve };
 
+/*
+  Equilíbrio de fábrica entre os canais, antes dos faders (medido em RMS no ritmo padrão): bateria e baixo no
+  mesmo nível, harmonia logo abaixo e o solo por cima, sem engolir a banda. Os faders do mixer partem daqui.
+*/
+const TRIM = { lead: .6, harm: 2.8, bass: .42, drums: 1 };
+
 export class Channel {
   constructor(E, id, pan = 0) {
     const c = E.ctx; this.E = E; this.id = id;
-    this.input = c.createGain(); this.pan = c.createStereoPanner(); this.pan.pan.value = pan;
+    this.input = c.createGain(); this.input.gain.value = TRIM[id] ?? 1; this.pan = c.createStereoPanner(); this.pan.pan.value = pan;
     this.fader = c.createGain(); this.mute = c.createGain(); this.an = c.createAnalyser(); this.an.fftSize = 512;
     this.input.connect(this.pan); this.pan.connect(this.fader); this.fader.connect(this.mute); this.mute.connect(E.masterIn); this.mute.connect(this.an);
     this.rev = c.createGain(); this.dly = c.createGain();
@@ -159,13 +165,21 @@ export class Engine {
     const len = ctx.sampleRate * 2, nb = ctx.createBuffer(1, len, ctx.sampleRate), d = nb.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.noise = nb;
-    // master
-    this.masterIn = ctx.createGain();
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 10; comp.ratio.value = 2.5; comp.attack.value = .006; comp.release.value = .18;
-    const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -1.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .06;
-    this.master = ctx.createGain(); this.masterAn = ctx.createAnalyser(); this.masterAn.fftSize = 2048; this.mBuf = new Float32Array(2048);
-    this.masterIn.connect(comp); comp.connect(lim); lim.connect(this.master); this.master.connect(ctx.destination); this.master.connect(this.masterAn);
-    try { this.recDest = ctx.createMediaStreamDestination(); this.master.connect(this.recDest); } catch (e) { this.recDest = null; }
+    // Master: soma dos canais → corte de graves inaudíveis → volume geral → compressor e limitador → saída.
+    // O volume geral fica ANTES do limitador: subir o fader nunca faz a saída passar de -1 dBFS.
+    this.masterIn = ctx.createGain(); this.masterIn.gain.value = .7;   // folga: a soma dos quatro canais chega acima de 0 dB
+    const sub = ctx.createBiquadFilter(); sub.type = 'highpass'; sub.frequency.value = 24; sub.Q.value = .6;
+    this.master = ctx.createGain(); this.out = ctx.createGain();
+    this.masterAn = ctx.createAnalyser(); this.masterAn.fftSize = 2048; this.mBuf = new Float32Array(2048);
+    this.masterIn.connect(sub); sub.connect(this.master);
+    // Reserva até o processador carregar (ou sem AudioWorklet): limitador nativo com o nível já reduzido,
+    // porque ele soma ganho sozinho. Quando o processador próprio carrega, ele entra no lugar.
+    this.dyn = ctx.createGain(); this.dyn.gain.value = .5;
+    const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .08;
+    this.master.connect(this.dyn); this.dyn.connect(lim); lim.connect(this.out);
+    this.out.connect(ctx.destination); this.out.connect(this.masterAn);
+    try { this.recDest = ctx.createMediaStreamDestination(); this.out.connect(this.recDest); } catch (e) { this.recDest = null; }
+    this.gr = 0; this.masterLoad = this.loadMaster();
     // efeitos
     this.revIn = ctx.createGain(); this.verb = ctx.createConvolver(); this.verb.buffer = this.makeIR(cfg.room); this.revRet = ctx.createGain();
     this.revIn.connect(this.verb); this.verb.connect(this.revRet); this.revRet.connect(this.masterIn);
@@ -179,7 +193,7 @@ export class Engine {
     this.lead = new Lead(this, this.ch.lead.input, 1); this.lead2 = new Lead(this, this.duetPan, .55);
     this.harm = new Harmony(this, this.ch.harm.input);
     // Guitarra e violão tocam no canal do solo (é o instrumento de quem está no controle)
-    this.guitar = new Guitar(this, this.ch.lead.input); this.guitar.setTimbre(cfg.play === 'acoustic' ? cfg.acoustic : cfg.guitar);
+    this.guitar = new Guitar(this, this.ch.lead.input); this.guitar.setAmp(cfg.gtr); this.guitar.setTimbre(cfg.play === 'acoustic' ? cfg.acoustic : cfg.guitar);
     this.guitarLoad = this.guitar.load();
     this.kitFilter = ctx.createBiquadFilter(); this.kitFilter.type = 'lowpass'; this.kitFilter.Q.value = .5; this.kitFilter.connect(this.ch.drums.input);
     this.crush = ctx.createWaveShaper(); this.crush.connect(this.kitFilter);
@@ -195,6 +209,16 @@ export class Engine {
     if (this.onReady) this.onReady();
     return this.resume();
   }
+  /** Troca o limitador de reserva pelo processador próprio (worklets/master.js). */
+  async loadMaster() {
+    try {
+      await this.ctx.audioWorklet.addModule(new URL('./worklets/master.js', import.meta.url));
+      const node = new AudioWorkletNode(this.ctx, 'master', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+      node.port.onmessage = e => { this.gr = e.data; };
+      this.master.disconnect(); this.master.connect(node); node.connect(this.out); this.masterNode = node;
+      return true;
+    } catch (e) { return false; }
+  }
   get now() { return this.ctx.currentTime; }
   applyMix() {
     if (!this.ready && !this.ch) return;
@@ -204,7 +228,7 @@ export class Engine {
     this.dlyRet.gain.setTargetAtTime(cfg.mix.fx.dly / 100 * .8, t, .03);
     this.master.gain.setTargetAtTime(faderGain(cfg.mix.master.v), t, .02);
   }
-  setDelayTime() { if (!this.dl) return; const s = clamp(60 / cfg.bpm * cfg.delayT, .05, 1.9); const t = this.ctx.currentTime; this.dl.delayTime.setTargetAtTime(s, t, .05); this.dr.delayTime.setTargetAtTime(s, t, .05); }
+  setDelayTime() { if (!this.dl) return; const s = clamp(60 / cfg.bpm * cfg.delayT, .05, 1.9); const t = this.ctx.currentTime; this.dl.delayTime.setTargetAtTime(s, t, .05); this.dr.delayTime.setTargetAtTime(s, t, .05); this.guitar.setTempo(cfg.bpm); }
   setKit(id) {
     const K = KITS[id]; this.kitFilter.frequency.value = K.lp;
     if (id === 'lofi') { const n = 4096, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.round(x * 24) / 24; } this.crush.curve = c; }
@@ -235,9 +259,9 @@ export class Engine {
     const metalHit = (peak, dec) => { const g = this.gain(); this.env(g, t, peak * vel, dec); this.metal.connect(g); g.connect(out); setTimeout(() => { try { this.metal.disconnect(g); } catch (e) { /* já desligado */ } }, (t - c.currentTime + dec + .2) * 1000); return g; };
     switch (name) {
       case 'kick': {
-        const g = this.gain(), o = this.osc('sine', kit === 'tr808' ? 120 : 150, t, t + (kit === 'tr808' ? 1.2 : .55), g);
+        const g = this.gain(), o = this.osc('sine', kit === 'tr808' ? 120 : 150, t, t + (kit === 'tr808' ? 1.2 : .55), g);   // pico abaixo de 1: o bumbo não fica empurrando o limitador
         o.frequency.exponentialRampToValueAtTime(kit === 'tr808' ? 46 : 44, t + (kit === 'tr808' ? .09 : .12));
-        this.env(g, t, 1.1 * vel, kit === 'tr808' ? .95 : .4); g.connect(out);
+        this.env(g, t, .9 * vel, kit === 'tr808' ? .95 : .4); g.connect(out);
         const hp = this.filt('highpass', 3200), g2 = this.gain(); this.env(g2, t, (kit === 'tr808' ? .08 : .2) * vel, .012); this.nz(t, .03, hp); hp.connect(g2); g2.connect(out);
         break;
       }

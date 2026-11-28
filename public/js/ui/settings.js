@@ -1,16 +1,25 @@
 // Ajustes: controle, funções dos botões, som, compartilhar e ajuda.
 import { $, el, IN_FRAME } from '../util.js';
 import { ACTIONS, GROUPS, FAMILIES, DEFAULT_MAP, STRING_GROUPS, actionText } from '../mapping.js';
-import { cfg, save, clone, sanitize, replaceCfg, encodePreset, decodePreset, extractCode, DEFAULT_TRIG } from '../config.js';
+import { cfg, save, clone, sanitize, replaceCfg, encodePreset, decodePreset, extractCode, DEFAULT_TRIG, DEFAULT_GTR } from '../config.js';
+import { TUNINGS } from '../fretboard.js';
 import { E } from '../audio.js';
 import { P, CAL, F, TRIG, trigCurve, startCal, startLearn, cancelLearn, learn, bindLabel } from '../input.js';
-import { applyEngine, isStrings } from '../music.js';
+import { applyEngine, isStrings, applyGuitar } from '../music.js';
 import { saveFile } from '../recorder.js';
 import { say, changed } from '../bus.js';
 import { openDialog } from './shell.js';
 import { renderInstall } from './install.js';
 
 let pane = 'pad';
+const dbTxt = v => (v > 0 ? `+${v} dB` : v < 0 ? `−${-v} dB` : '0 dB');
+const GTR_UI = [['g-gain', 'gain', v => `${v}%`], ['g-bass', 'bass', dbTxt], ['g-mid', 'mid', dbTxt], ['g-treble', 'treble', dbTxt],
+  ['g-chorus', 'chorus', v => (v ? `${v}%` : 'Desligado')], ['g-trem', 'trem', v => (v ? `${v}%` : 'Desligado')],
+  ['g-strum', 'strum', v => (v < 34 ? 'Lenta' : v > 66 ? 'Rápida' : 'Normal')]];
+function renderGuitar() {
+  for (const [id, k, fmt] of GTR_UI) { $('#' + id).value = cfg.gtr[k]; $('#go' + id.slice(1)).textContent = fmt(cfg.gtr[k]); }
+  $('#g-capo').value = String(cfg.gtr.capo); $('#g-tuning').value = cfg.gtr.tuning;
+}
 export function openSettings(p) { selectPane(p || pane); renderSettings(); openDialog('dlg-settings'); if (pane === 'share') renderShare(); }
 export const settingsOpen = () => $('#dlg-settings').open;
 export const currentPane = () => pane;
@@ -36,6 +45,13 @@ export function initSettings() {
   const TRIG_UI = [['r-tsens', 'sens'], ['r-tdz', 'dz'], ['r-tmax', 'max'], ['r-tdig', 'digital']];
   for (const [id, k] of TRIG_UI) $('#' + id).addEventListener('input', e => { cfg.trig[k] = Number(e.target.value); save(); renderTrig(); });
   $('#trig-reset').addEventListener('click', () => { cfg.trig = clone(DEFAULT_TRIG); save(); renderTrig(); say('Gatilhos de volta ao padrão.'); });
+  // Guitarra
+  for (const [id, k] of GTR_UI) $('#' + id).addEventListener('input', e => { cfg.gtr[k] = Number(e.target.value); save(); applyGuitar(); renderGuitar(); });
+  const capo = $('#g-capo'); for (let i = 0; i <= 7; i++) { const o = el('option', null, i ? `Casa ${i}` : 'Sem capotraste'); o.value = String(i); capo.append(o); }
+  capo.addEventListener('change', () => { cfg.gtr.capo = Number(capo.value); save(); changed('harmony'); });
+  const tun = $('#g-tuning'); for (const [k, label] of Object.entries(TUNINGS)) { const o = el('option', null, label); o.value = k; tun.append(o); }
+  tun.addEventListener('change', () => { cfg.gtr.tuning = tun.value; save(); changed('harmony'); });
+  $('#g-reset').addEventListener('click', () => { cfg.gtr = clone(DEFAULT_GTR); save(); applyGuitar(); renderGuitar(); changed('harmony'); say('Guitarra de volta ao padrão.'); });
   $('#r-swing').addEventListener('input', e => { cfg.swing = Number(e.target.value) / 100; $('#o-swing').textContent = `${e.target.value}%`; save(); });
   let roomTimer = 0;
   $('#r-room').addEventListener('input', e => { cfg.room = Number(e.target.value); $('#o-room').textContent = `${cfg.room}%`; save(); clearTimeout(roomTimer); roomTimer = setTimeout(() => E.setRoom(cfg.room), 200); });
@@ -87,7 +103,7 @@ export function renderSettings() {
   // Som
   const sw = Math.round(cfg.swing * 100); $('#r-swing').value = sw; $('#o-swing').textContent = `${sw}%`;
   $('#r-room').value = cfg.room; $('#o-room').textContent = `${cfg.room}%`; $('#delay-time').value = String(cfg.delayT);
-  renderHelp();
+  renderGuitar(); renderHelp();
 }
 
 export function renderMap() {

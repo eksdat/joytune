@@ -2,6 +2,28 @@
 
 Formato baseado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [5.3.0] - 2026-11-28
+
+### Adicionado
+- Batidas genéricas: Pop, Rock, Funk, Reggae, Hip-hop, House, Lo-fi, Bossa e Electro Swing, cada uma com bateria, baixo, acompanhamento, sequência da Jam e timbres que combinam (com Desfazer).
+- Conjuntos de acordes no painel Harmonia: Simples (padrão), Com sétima e Power chords, com a mesma função em cada direção do stick.
+- Ajustes → Guitarra: amplificador (ganho, graves, médios, agudos), chorus, trêmolo no tempo, capotraste, afinações (padrão, meio tom abaixo, Drop D) e velocidade da batida.
+- Power chords no braço, inclusive o de um dedo só no Drop D.
+- Compressor e limitador próprios na thread de áudio, com teto de −1 dBFS.
+
+### Alterado
+- Acordes do stick: I V vi IV (ou i ♭VI ♭III ♭VII) nas direções principais, com área maior; diagonais com os vizinhos e sem acorde diminuto.
+- Começa em Dó maior, acordes simples e Pop. Configurações antigas mantêm instrumentos, mixer e botões.
+- Níveis de fábrica dos canais acertados por medição: o baixo estava 8 dB acima da bateria e a harmonia quase não se ouvia.
+- Tríades com condução de vozes mais lisa (dobram uma nota em vez de pular de oitava).
+
+### Removido
+- Modo música (Want To Love e Give Me More).
+
+### Corrigido
+- O som estourava: o volume geral ficava depois do limitador e o compressor do navegador somava ganho. Agora nenhum pico passa de −1 dBFS.
+- O botão Atualizar às vezes não fazia nada: o service worker novo era encerrado antes de terminar a troca. Se o navegador ainda segurar a troca, o app avisa que ela entra ao reabrir.
+
 ## [5.2.1] - 2026-11-28
 
 ### Alterado

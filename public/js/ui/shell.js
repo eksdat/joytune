@@ -2,14 +2,13 @@
 // gravações e calibração. Só lê o estado e chama ações; não guarda estado musical.
 import { $, el, fmtTime } from '../util.js';
 import { noteName, flatFor, KEY_LABELS, SCALES } from '../theory.js';
-import { LEAD, STYLES, STRINGS, PLAY_MODES } from '../sounds.js';
+import { LEAD, HARM, KITS, STYLES, STRINGS, PLAY_MODES } from '../sounds.js';
 import { GLYPH_TXT, actionText } from '../mapping.js';
-import { cfg, replaceCfg } from '../config.js';
-import { SONGS } from '../songs.js';
+import { cfg } from '../config.js';
 import { say, changed } from '../bus.js';
 import { E } from '../audio.js';
 import { P, F, TOUCH, actionOfKey, bindKey, bindLabel, cal, calPrompt, CAL_STEPS, skipCalStep, finishCal } from '../input.js';
-import { S, R, readout, toggleRhythm, setBpm, tapTempo, setStyle, releaseAll, loadSong, applyEngine, isStrings, stringTimbre, setPlay } from '../music.js';
+import { S, R, readout, toggleRhythm, setBpm, tapTempo, setStyle, restoreStyle, releaseAll, applyEngine, isStrings, stringTimbre, setPlay } from '../music.js';
 import { recs, rec, toggleRecord, saveFile, removeRec } from '../recorder.js';
 import { SLOTS } from './schematic.js';
 
@@ -54,16 +53,12 @@ export function renderLegend(openMap) {
 
 /* ---------- Barra superior ---------- */
 export function initTopBar({ openSettings, openRecs }) {
-  const sel = $('#style'), opt = (v, t) => { const o = el('option', null, t); o.value = v; return o; };
-  const gs = el('optgroup'); gs.label = 'Estilos'; gs.append(...Object.entries(STYLES).map(([k, s]) => opt(k, s.label)));
-  // Músicas agrupadas por artista; a opção leva só o título para caber no celular
-  const groups = new Map();
-  for (const [k, s] of Object.entries(SONGS)) { if (!groups.has(s.artist)) { const g = el('optgroup'); g.label = `Músicas: ${s.artist}`; groups.set(s.artist, g); } groups.get(s.artist).append(opt('song:' + k, s.title)); }
-  sel.replaceChildren(gs, ...groups.values());
+  const sel = $('#style');
+  sel.replaceChildren(...Object.entries(STYLES).map(([k, st]) => { const o = el('option', null, st.label); o.value = k; return o; }));
   sel.addEventListener('change', () => {
-    if (!sel.value.startsWith('song:')) { setStyle(sel.value); return; }
-    const id = sel.value.slice(5), song = SONGS[id], before = loadSong(id); if (!before) return;
-    say(`${song.title}: ${keyLabel(song.key, song.scale)}, ${song.bpm} BPM. ${TOUCH.on && !P.id ? 'Os acordes estão no topo da tela.' : 'Os acordes estão no stick esquerdo.'}`, 'Desfazer', () => { replaceCfg(before); R.progPos = -1; applyEngine(); changed('all'); });
+    const before = setStyle(sel.value); if (!before) return;
+    const st = STYLES[cfg.style], kit = KITS[cfg.kit].label.toLowerCase(), harm = HARM[cfg.harm].label.toLowerCase();
+    say(`${st.label}: ${st.bpm} BPM, bateria ${kit} e ${harm}.`, 'Desfazer', () => restoreStyle(before));
   });
   document.querySelectorAll('#play-mode [data-play]').forEach(b => b.addEventListener('click', () => setPlay(b.dataset.play)));
   $('#btn-play').addEventListener('click', async () => { if (!E.ready) await E.init(); toggleRhythm(); });
@@ -94,7 +89,7 @@ export function renderTransport() {
   $('#rec-count').textContent = recs.length ? String(recs.length) : '';
   $('#btn-recs').setAttribute('aria-label', recs.length ? `Gravações (${recs.length})` : 'Gravações');
   if (document.activeElement !== $('#bpm')) $('#bpm').value = cfg.bpm;
-  $('#style').value = cfg.song ? 'song:' + cfg.song : cfg.style;
+  $('#style').value = cfg.style;
   document.querySelectorAll('#play-mode [data-play]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.play === cfg.play)));
 }
 export function renderConnection() {

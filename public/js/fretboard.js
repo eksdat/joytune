@@ -17,6 +17,7 @@ const OPEN = {
   '0,4,7,10': { 0: 'x32310', 2: 'xx0212', 4: '020100', 7: '320001', 9: 'x02020', 11: 'x21202' },
   '0,4,7,11': { 0: 'x32000', 2: 'xx0222', 4: '021100', 5: 'xx3210', 7: '320002', 9: 'x02120' },
   '0,3,7,10': { 2: 'xx0211', 4: '020000', 9: 'x02010', 11: 'x20202' },
+  '0,7,12,19': { 4: '022xxx', 9: 'x022xx', 2: 'xx023x' },   // power chords: só fundamental, quinta e oitava
 };
 // Formas móveis (com pestana na casa da fundamental): E = fundamental na 6ª corda, A = na 5ª. Casas relativas; null = abafada.
 const MOVABLE = {
@@ -27,6 +28,7 @@ const MOVABLE = {
   '0,3,7,10': { E: [0, 2, 0, 0, 0, 0], A: [MUTE, 0, 2, 0, 1, 0] },
   '0,3,6,10': { E: [0, MUTE, 0, 0, -1, MUTE], A: [MUTE, 0, 1, 0, 1, MUTE] },
   '0,3,6,9':  { E: [0, MUTE, -1, 0, -1, MUTE], A: [MUTE, 0, 1, -1, 1, MUTE] },
+  '0,7,12,19': { E: [0, 2, 2, MUTE, MUTE, MUTE], A: [MUTE, 0, 2, 2, MUTE, MUTE] },
 };
 const ROOT_STRING = { E: 0, A: 1 };
 
@@ -132,3 +134,31 @@ function fallback(ch) {
 
 /** Texto curto da forma, como nas revistas de cifra: x32010. Casas acima de 9 vão entre parênteses. */
 export const shapeText = sh => sh.frets.map(f => (f < 0 ? 'x' : f > 9 ? `(${f})` : String(f))).join('');
+
+/* ---------- Capotraste e afinações ---------- */
+export const TUNINGS = { standard: 'Padrão (Mi Lá Ré Sol Si Mi)', half: 'Meio tom abaixo', dropd: 'Drop D (6ª corda em Ré)' };
+/**
+  Forma como ela é tocada no instrumento, com capotraste e afinação: { frets, notes, base, capo }.
+  O acorde que soa é sempre o mesmo; muda a forma da mão. Com capo na casa 2, um Ré sai com a forma de Dó
+  duas casas acima (cordas soltas brilhando). Meio tom abaixo: as cordas soam meio tom mais grave, então a forma
+  é a do acorde meio tom acima. Drop D: a 6ª corda vira Ré e dá um baixo grave aos acordes que cabem nela;
+  o power chord vira um dedo só, três cordas na mesma casa.
+*/
+export function playShape(ch, high = false, capo = 0, tuning = 'standard') {
+  const h = tuning === 'half' ? 1 : 0;
+  const rel = chordShape({ rootPc: pc12(ch.rootPc - capo + h), iv: ch.iv }, high);
+  let frets = rel.frets.map(f => (f < 0 ? -1 : f + capo));
+  let notes = rel.notes.map(n => (n == null ? null : n + capo - h));
+  if (tuning === 'dropd') {
+    const low = 38, root = pc12(ch.rootPc);
+    let f = pc12(root - low); if (f < capo) f += 12;
+    if (ch.iv[1] === 7) { frets = [f, f, f, -1, -1, -1]; notes = [low + f, 45 + f, 50 + f, null, null, null]; }
+    else if (frets[0] >= 0) { frets[0] += 2; notes[0] = low + frets[0]; }   // a forma já usava a 6ª: mesma nota, duas casas acima
+    else {   // 6ª abafada: entra o Ré grave (ou a fundamental) só se cair perto da mão
+      const pl = frets.filter(x => x > capo), lo = pl.length ? Math.min(...pl) : capo, hi = pl.length ? Math.max(...pl) : capo;
+      if (f === capo || (f >= lo - 1 && f <= Math.max(hi, lo + 3))) { frets[0] = f; notes[0] = low + f; }
+    }
+  }
+  const pl = frets.filter(x => x > 0);
+  return { frets, notes, base: pl.length && Math.max(...pl) > 4 ? Math.min(...pl) : 1, capo };
+}

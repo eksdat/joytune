@@ -2,7 +2,7 @@
 import { $, IN_FRAME } from '../util.js';
 import { PLATFORM } from './shell.js';
 
-export const APP_VERSION = '5.2.1';
+export const APP_VERSION = '5.3.0';
 let prompt = null;
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 

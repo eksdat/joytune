@@ -1,10 +1,9 @@
 // Painel de harmonia: acorde atual, notas dos botões, anel de acordes do stick e progressão da Jam.
 import { $, el, sv } from '../util.js';
-import { KEY_LABELS, SCALES, ARROWS, noteName, pcName, flatFor } from '../theory.js';
-import { SONG_SOURCE } from '../songs.js';
+import { KEY_LABELS, SCALES, ARROWS, CHORD_SETS, noteName, pcName, flatFor } from '../theory.js';
 import { pc12 } from '../util.js';
 import { cfg, save } from '../config.js';
-import { S, R, setChordSlot, leadMidi, harmonyChanged, setDuet, toggleJam, chordAt, progSlots, ringSlots, activeSong, setStyle, isStrings, currentShape, fingerString } from '../music.js';
+import { S, R, setChordSlot, leadMidi, harmonyChanged, setDuet, toggleJam, chordAt, progSlots, ringSlots, setChordSet, isStrings, currentShape, fingerString } from '../music.js';
 import { STRING_LABELS, shapeText } from '../fretboard.js';
 import { bindLabel } from '../input.js';
 
@@ -24,7 +23,8 @@ export function initHarmony() {
   $('#ext').addEventListener('change', e => { cfg.ext = e.target.checked; harmonyChanged(); });
   $('#comp').addEventListener('change', e => { cfg.comp = e.target.checked; save(); });
   $('#jam').addEventListener('change', e => { if (cfg.jam !== e.target.checked) toggleJam(); });
-  $('#song-leave').addEventListener('click', () => setStyle(cfg.style));
+  const sets = $('#chords'); for (const [k, label] of Object.entries(CHORD_SETS)) { const o = el('option', null, label); o.value = k; sets.append(o); }
+  sets.addEventListener('change', () => setChordSet(sets.value));
   const ring = $('#ring');
   ringBtns = [0, 1, 2, 3, 4, 5, 6, 7].map(i => {
     const [x, y] = ringPos(i), b = el('button', 'rc'); b.type = 'button';
@@ -43,26 +43,18 @@ export function renderHarmony() {
   $('#mode-chord').setAttribute('aria-pressed', String(cfg.mode === 'chord'));
   $('#mode-scale').setAttribute('aria-pressed', String(cfg.mode === 'scale'));
   $('#duet').value = cfg.duet; $('#ext').checked = cfg.ext; $('#comp').checked = cfg.comp; $('#jam').checked = cfg.jam;
-  const song = activeSong(), slots = ringSlots();
+  $('#chords').value = cfg.chords;
+  const slots = ringSlots();
   ringBtns.forEach((b, i) => {
-    const n = slots.indexOf(i); b.hidden = n < 0; if (n < 0) return;
-    const ch = chordAt(i); b.classList.toggle('extra', !!song && i % 2 === 1);   // na música, diagonais = outros acordes do tom
+    // As diagonais ficam mais apagadas: os quatro acordes principais (↑ → ↓ ←) saltam aos olhos
+    const ch = chordAt(i); b.classList.toggle('extra', i % 2 === 1);
     b.children[0].textContent = ch.name; b.children[1].textContent = `${ARROWS[i]} ${ch.roman}`;
-    b.setAttribute('aria-label', `${ch.name}, stick para ${ARROWS[i]}, tecla ${song ? n + 1 : i + 1}`);
+    b.setAttribute('aria-label', `${ch.name}, stick para ${ARROWS[i]}, tecla ${slots.indexOf(i) + 1}`);
   });
-  $('#ring').classList.toggle('song-ring', !!song);
   const prog = $('#prog'); prog.replaceChildren();
   for (const slot of progSlots()) {
     const ch = chordAt(slot), li = el('li'); li.append(el('span', 'p-name', ch.name), el('span', 'p-deg', ch.roman)); prog.append(li);
   }
-  $('#song-box').hidden = !song;
-  if (song) {
-    $('#song-title').textContent = `${song.title} (${song.artist})`;
-    const keyName = KEY_LABELS[cfg.key].replace(/ \(.*\)/, '') + ' ' + SCALES[song.scale].label.toLowerCase();
-    $('#song-meta').textContent = `Versão ${song.version}. ${keyName}, ${song.bpm} BPM. Os acordes da música ficam em ↑ → ↓ ←; nas diagonais, outros do tom para improvisar.`;
-    $('#song-src').textContent = SONG_SOURCE;
-  }
-  $('#jam-label').textContent = song ? 'Seguir os acordes da música (Jam)' : 'Progressão automática (Jam)';
   // Guitarra/Violão: a forma no braço aparece; as opções que só valem para a melodia somem
   const strings = isStrings();
   $('#shape').hidden = !strings; $('#opt-mode').hidden = strings; $('#opt-duet').hidden = strings;
@@ -108,11 +100,12 @@ function updateStrings(flat) {
     });
     last.notes = ns;
   }
-  const sig = `${shapeText(sh)}|${S.chord.name}|${flat}|${S.reg}`;
+  const sig = `${shapeText(sh)}|${S.chord.name}|${flat}|${S.reg}|${cfg.gtr.capo}|${cfg.gtr.tuning}`;
   if (last.shape === sig) return; last.shape = sig;
   drawShape($('#shape-svg'), sh, flat);
   $('#shape-text').textContent = shapeText(sh);
-  $('#shape-sub').textContent = `${sh.base > 1 ? `A partir da casa ${sh.base}. ` : ''}${S.reg ? 'Forma aguda.' : `${bindLabel(cfg.map.register)} segura a forma aguda.`}`;
+  const g = cfg.gtr, tun = g.tuning === 'half' ? 'Meio tom abaixo. ' : g.tuning === 'dropd' ? 'Drop D. ' : '';
+  $('#shape-sub').textContent = `${g.capo ? `Capo na casa ${g.capo}. ` : ''}${tun}${sh.base > 1 ? `A partir da casa ${sh.base}. ` : ''}${S.reg ? 'Forma aguda.' : `${bindLabel(cfg.map.register)} segura a forma aguda.`}`;
   $('#shape-svg').setAttribute('aria-label', `${S.chord.name}: ${shapeText(sh)}`);
 }
 /** Diagrama de acorde: cordas na vertical (6ª à esquerda), casas na horizontal, pestana quando há. */

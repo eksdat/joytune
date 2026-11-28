@@ -26,7 +26,6 @@
 <link rel="modulepreload" href="js/music.js">
 <link rel="modulepreload" href="js/recorder.js">
 <link rel="modulepreload" href="js/rhythm.js">
-<link rel="modulepreload" href="js/songs.js">
 <link rel="modulepreload" href="js/sounds.js">
 <link rel="modulepreload" href="js/theory.js">
 <link rel="modulepreload" href="js/ui/harmony.js">
@@ -145,11 +144,6 @@
         <select class="pop" id="scale" aria-label="Escala"></select>
       </div>
     </header>
-    <div class="song" id="song-box" hidden>
-      <div class="song-h"><span class="song-title" id="song-title"></span><button class="link" id="song-leave" type="button">Sair da música</button></div>
-      <p class="song-meta" id="song-meta"></p>
-      <p class="song-src" id="song-src"></p>
-    </div>
     <div class="chord-now">
       <span class="chord" id="chord">Dm7</span>
       <span class="degree" id="degree"></span>
@@ -161,6 +155,7 @@
         <span class="cap">Forma no braço</span>
         <span class="shape-text num" id="shape-text"></span>
         <span class="shape-sub" id="shape-sub"></span>
+        <button class="link" id="shape-set" type="button">Ajustes da guitarra</button>
       </div>
     </div>
     <h3 class="cap" id="cap-btns">Notas nos botões</h3>
@@ -174,6 +169,7 @@
       <ol class="prog" id="prog" aria-label="Progressão da Jam"></ol>
     </div>
     <div class="opts">
+      <div class="opt"><label for="chords">Acordes</label><select class="pop" id="chords"></select></div>
       <div class="opt" id="opt-mode"><span id="l-mode">Botões tocam</span><div class="seg" role="group" aria-labelledby="l-mode"><button type="button" id="mode-chord">Acorde</button><button type="button" id="mode-scale">Escala</button></div></div>
       <div class="opt" id="opt-duet"><label for="duet">Segunda voz</label><select class="pop" id="duet"><option value="off">Desligada</option><option value="third">Terças abaixo</option><option value="sixth">Sextas abaixo</option><option value="octave">Oitava abaixo</option></select></div>
       <label class="opt switch-row"><span>Acordes com 9ª</span><span class="switch"><input type="checkbox" id="ext"><span class="track"></span></span></label>
@@ -193,6 +189,7 @@
       <button role="tab" type="button" data-pane="pad" aria-selected="true">Controle</button>
       <button role="tab" type="button" data-pane="map" aria-selected="false">Botões</button>
       <button role="tab" type="button" data-pane="sound" aria-selected="false">Som</button>
+      <button role="tab" type="button" data-pane="guitar" aria-selected="false">Guitarra</button>
       <button role="tab" type="button" data-pane="share" aria-selected="false">Compartilhar</button>
       <button role="tab" type="button" data-pane="keys" aria-selected="false">Teclado e ajuda</button>
       <button role="tab" type="button" data-pane="app" aria-selected="false">App</button>
@@ -247,6 +244,24 @@
           <dt>Total estimado</dt><dd id="lat-total">—</dd>
         </dl>
         <p class="muted">Para menos atraso, use o controle por cabo e fone com fio. Fones Bluetooth costumam somar mais de 100 ms.</p>
+      </section>
+
+      <section class="spane" data-pane="guitar" role="tabpanel" hidden>
+        <h3>Guitarra e violão</h3>
+        <p class="muted">Valem nos modos Guitarra e Violão, escolhidos no topo da tela. Reverb e eco ficam no mixer.</p>
+        <h4>Amplificador</h4>
+        <div class="form-row"><label for="g-gain">Ganho (guitarra)</label><span class="range-out"><input type="range" id="g-gain" min="0" max="100" step="1"><output id="go-gain" for="g-gain"></output></span></div>
+        <div class="form-row"><label for="g-bass">Graves</label><span class="range-out"><input type="range" id="g-bass" min="-12" max="12" step="1"><output id="go-bass" for="g-bass"></output></span></div>
+        <div class="form-row"><label for="g-mid">Médios</label><span class="range-out"><input type="range" id="g-mid" min="-12" max="12" step="1"><output id="go-mid" for="g-mid"></output></span></div>
+        <div class="form-row"><label for="g-treble">Agudos</label><span class="range-out"><input type="range" id="g-treble" min="-12" max="12" step="1"><output id="go-treble" for="g-treble"></output></span></div>
+        <h4>Pedais</h4>
+        <div class="form-row"><label for="g-chorus">Chorus</label><span class="range-out"><input type="range" id="g-chorus" min="0" max="100" step="1"><output id="go-chorus" for="g-chorus"></output></span></div>
+        <div class="form-row"><label for="g-trem">Trêmolo (no tempo)</label><span class="range-out"><input type="range" id="g-trem" min="0" max="100" step="1"><output id="go-trem" for="g-trem"></output></span></div>
+        <h4>Braço e mão</h4>
+        <div class="form-row"><label for="g-capo">Capotraste</label><select class="pop" id="g-capo"></select></div>
+        <div class="form-row"><label for="g-tuning">Afinação</label><select class="pop" id="g-tuning"></select></div>
+        <div class="form-row"><label for="g-strum">Velocidade da batida</label><span class="range-out"><input type="range" id="g-strum" min="0" max="100" step="1"><output id="go-strum" for="g-strum"></output></span></div>
+        <div class="form-end start"><button class="btn" id="g-reset" type="button">Restaurar padrão</button></div>
       </section>
 
       <section class="spane" data-pane="share" role="tabpanel" hidden>

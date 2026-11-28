@@ -1,10 +1,9 @@
 // Camada musical: transforma o controle virtual em música (notas, fôlego, acordes, bateria)
 // e conduz o motor de áudio. Avisa a interface por eventos; nunca desenha.
 import { clamp, lerp, pc12 } from './util.js';
-import { RING, SCALES, buildChord, voiceChord } from './theory.js';
+import { SCALES, CHORD_SETS, chordFor, voiceChord } from './theory.js';
 import { LEAD, HARM, BASS, KITS, STYLES, STRINGS, PLAY_MODES } from './sounds.js';
-import { chordShape } from './fretboard.js';
-import { SONGS, songChord, songSlot, songExtras } from './songs.js';
+import { playShape } from './fretboard.js';
 import { BTN_ACTIONS } from './mapping.js';
 import { cfg, save, clone } from './config.js';
 import { E } from './audio.js';
@@ -13,21 +12,13 @@ import { P, hooks, getPad, padLost, normalize, mergeTouch, bVal, bDown, bStick, 
 import { toggleRecord } from './recorder.js';
 import { say, changed } from './bus.js';
 
-/* ---------- Harmonia: acordes do estilo (anel diatônico) ou da música ativa ---------- */
-export const activeSong = () => (cfg.song && SONGS[cfg.song]) || null;
-/** Acorde de uma posição do anel (0 a 7, ↑ no sentido horário). Na música: os acordes dela em ↑ → ↓ ←, outros do tom nas diagonais. */
-export function chordAt(slot) {
-  const song = activeSong();
-  if (song) return slot % 2 ? (songExtras(song, cfg.key)[(slot - 1) / 2] || songChord(song, 0, cfg.key)) : songChord(song, slot / 2, cfg.key);
-  return buildChord(RING[slot], cfg.key, cfg.scale);
-}
+/* ---------- Harmonia: os oito acordes do stick no tom, escala e conjunto escolhidos ---------- */
+/** Acorde de uma posição do anel (0 a 7, ↑ no sentido horário). */
+export const chordAt = slot => chordFor(slot, cfg.key, cfg.scale, cfg.chords);
 /** Posições do anel que a Jam percorre, um acorde por compasso. */
-export function progSlots() { const song = activeSong(); return song ? song.chords.map((_, i) => songSlot(i)) : STYLES[cfg.style].prog; }
-/** Posições do anel com acorde. Na música vêm primeiro as dela (teclas 1 a 4), depois as diagonais. */
-export function ringSlots() {
-  const song = activeSong(); if (!song) return [0, 1, 2, 3, 4, 5, 6, 7];
-  return [...song.chords.slice(0, 4).map((_, i) => songSlot(i)), ...[1, 3, 5, 7].slice(0, songExtras(song, cfg.key).length)];
-}
+export const progSlots = () => STYLES[cfg.style].prog;
+/** Posições do anel com acorde, na ordem das teclas 1 a 8: primeiro as direções principais. */
+export const ringSlots = () => [0, 2, 4, 6, 1, 3, 5, 7];
 
 export const S = {
   chordSlot: 0, chord: chordAt(0), voicing: null, noteIdx: null, leadMidi: null, duetMidi: null, sounding: false,
@@ -79,16 +70,12 @@ export function setChordSlot(idx, auto) {
 function handleChordStick(x, y) {
   S.chordAxes = [x, y]; if (Math.hypot(x, y) < .6) return;
   let ang = Math.atan2(x, -y) * 180 / Math.PI; if (ang < 0) ang += 360;
-  const song = activeSong();
-  if (song) {   // música: setores largos (60°) para os acordes dela em ↑ → ↓ ←, estreitos (30°) para as diagonais
-    const cur = S.chordSlot, dist = a => Math.abs(((ang - a) % 360 + 540) % 360 - 180);
-    if (dist(cur * 45) < (cur % 2 ? 15 : 30) + 8) return;   // histerese: não troca na divisa
-    const c = Math.round(ang / 90) % 4, slot = dist(c * 90) <= 30 ? c * 2 : (Math.floor(ang / 90) % 4) * 2 + 1;
-    if (slot !== cur && ringSlots().includes(slot)) setChordSlot(slot, false);
-    return;
-  }
-  if (Math.abs(((ang - S.chordSlot * 45) % 360 + 540) % 360 - 180) < 32.5) return;
-  const idx = Math.round(ang / 45) % 8; if (idx !== S.chordSlot) setChordSlot(idx, false);
+  // Setores largos (60°) para os quatro acordes mais usados em ↑ → ↓ ←, estreitos (30°) nas diagonais:
+  // quem está começando acerta os principais mesmo com o stick torto.
+  const cur = S.chordSlot, dist = a => Math.abs(((ang - a) % 360 + 540) % 360 - 180);
+  if (dist(cur * 45) < (cur % 2 ? 15 : 30) + 8) return;   // histerese: não troca na divisa
+  const c = Math.round(ang / 90) % 4, slot = dist(c * 90) <= 30 ? c * 2 : (Math.floor(ang / 90) % 4) * 2 + 1;
+  if (slot !== cur) setChordSlot(slot, false);
 }
 export function releaseAll() {
   if (E.ready) { E.lead.silence(); E.lead2.silence(); E.harm.setAir(0); E.guitar.setBend(0); E.guitar.setVibrato(0); E.guitar.setMute(0); }
@@ -166,7 +153,9 @@ export function poll() {
 export const isStrings = () => cfg.play !== 'melody';
 export const stringTimbre = () => (cfg.play === 'acoustic' ? cfg.acoustic : cfg.guitar);
 /** Forma do acorde atual no braço; com o botão de forma aguda (RB) apertado, a forma mais alta. */
-export const currentShape = () => chordShape(S.chord, S.reg);
+export const currentShape = () => playShape(S.chord, S.reg, cfg.gtr.capo, cfg.gtr.tuning);
+/** Aplica amplificador, pedais e velocidade da batida da guitarra/violão. */
+export function applyGuitar() { if (E.ready) E.guitar.setAmp(cfg.gtr); }
 const TRIG_STRUM = { down: { v: 0, armed: true, hist: [] }, up: { v: 0, armed: true, hist: [] }, t: 0 };
 /** Batida para baixo (RT) ou para cima (LT). */
 export function strum(dir, vel) {
@@ -248,10 +237,28 @@ export function toggleJam() {
   changed('transport');
   say(cfg.jam ? 'Jam ligada: os acordes seguem o ritmo.' : 'Jam desligada: os acordes ficam no stick esquerdo.');
 }
+/**
+  Troca o estilo do ritmo: andamento, balanço e os timbres que combinam com ele (bateria, baixo e harmonia).
+  Devolve como estava antes, para o botão Desfazer.
+*/
 export function setStyle(id) {
-  if (!STYLES[id]) return; const st = STYLES[id];
-  if (cfg.song) { cfg.song = ''; S.chordSlot = 0; harmonyChanged(); }
-  cfg.style = id; cfg.bpm = st.bpm; cfg.swing = st.swing; R.progPos = -1; save(); E.setDelayTime(); changed('transport'); param('Estilo', `${st.label}, ${st.bpm} BPM`);
+  if (!STYLES[id] || id === cfg.style) return null; const st = STYLES[id];
+  const before = { style: cfg.style, bpm: cfg.bpm, swing: cfg.swing, kit: cfg.kit, bass: cfg.bass, harm: cfg.harm };
+  Object.assign(cfg, { style: id, bpm: st.bpm, swing: st.swing }, st.sound); R.progPos = -1;
+  if (E.ready) { E.setKit(cfg.kit); E.harm.setInstrument(cfg.harm); E.setDelayTime(); }
+  save(); changed('transport'); changed('mixer'); param('Estilo', `${st.label}, ${st.bpm} BPM`);
+  return before;
+}
+/** Volta ao estilo e timbres de antes (Desfazer). */
+export function restoreStyle(before) {
+  Object.assign(cfg, before); R.progPos = -1;
+  if (E.ready) { E.setKit(cfg.kit); E.harm.setInstrument(cfg.harm); E.setDelayTime(); }
+  save(); changed('transport'); changed('mixer');
+}
+/** Conjunto de acordes do stick: simples, com sétima ou power chords. */
+export function setChordSet(id) {
+  if (!CHORD_SETS[id] || id === cfg.chords) return;
+  cfg.chords = id; harmonyChanged(); param('Acordes', CHORD_SETS[id]);
 }
 const taps = [];
 export function tapTempo() {
@@ -265,7 +272,7 @@ export function harmonyChanged() { S.chord = chordAt(S.chordSlot); S.voicing = v
 export function applyEngine() {
   S.chord = chordAt(S.chordSlot); S.voicing = voiceChord(S.chord, S.voicing, cfg.ext);
   if (!E.ready) return;
-  E.lead.setInstrument(cfg.inst); E.lead2.setInstrument(cfg.inst); E.harm.setInstrument(cfg.harm); E.guitar.setTimbre(stringTimbre()); E.setKit(cfg.kit); E.applyMix(); E.setDelayTime(); E.setRoom(cfg.room);
+  E.lead.setInstrument(cfg.inst); E.lead2.setInstrument(cfg.inst); E.harm.setInstrument(cfg.harm); E.guitar.setAmp(cfg.gtr); E.guitar.setTimbre(stringTimbre()); E.setKit(cfg.kit); E.applyMix(); E.setDelayTime(); E.setRoom(cfg.room);
   E.harm.setVoicing(S.voicing);
 }
 /** Muda a segunda voz e reaplica na nota que estiver soando. */
@@ -273,12 +280,3 @@ export function setDuet(v) { cfg.duet = v; save(); if (S.sounding && S.leadMidi 
 
 /* ---------- Modo música ---------- */
 /** Carrega uma música: tom, escala, andamento, estilo, timbres e acordes. Devolve a configuração anterior (para desfazer). */
-export function loadSong(id) {
-  const song = SONGS[id]; if (!song) return null;
-  const before = clone(cfg);
-  Object.assign(cfg, { song: id, key: song.key, scale: song.scale, style: song.style, bpm: song.bpm, swing: STYLES[song.style].swing, mode: 'chord', jam: true, comp: true, ext: false }, song.sound);
-  R.progPos = -1; S.chordSlot = 0;
-  applyEngine(); save(); changed('all');
-  param('Música', `${song.title}, ${song.bpm} BPM`);
-  return before;
-}

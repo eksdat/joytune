@@ -5,7 +5,7 @@ import { voiceChord } from './theory.js';
 import { cfg, encodePreset, decodePreset, extractCode } from './config.js';
 import { E } from './audio.js';
 import { P, CAL, F, cal, KB, KB_HIT, KB_PLAY_KEYS, getPad, startCal } from './input.js';
-import { S, R, poll, setChordSlot, tapTempo, releaseAll, ringSlots, loadSong } from './music.js';
+import { S, R, poll, setChordSlot, tapTempo, releaseAll, ringSlots, setStyle, setChordSet } from './music.js';
 import { recs, toggleRecord } from './recorder.js';
 import { on, say } from './bus.js';
 import { createSchematic } from './ui/schematic.js';
@@ -103,6 +103,7 @@ new ResizeObserver(() => schem.setCompact(wrap.clientWidth < 660)).observe(wrap)
 
 /* ---------- Início ---------- */
 shell.initTopBar({ openSettings, openRecs }); shell.initTabs(); shell.initDialogs();
+$('#shape-set').addEventListener('click', () => openSettings('guitar'));
 initHarmony(); initSettings(); initTouch(); initInstall();
 renderAll();
 requestAnimationFrame(frame);
@@ -120,6 +121,8 @@ if ('serviceWorker' in navigator && !IN_FRAME && window.isSecureContext && locat
     const apply = () => {
       swReload = true;
       (function go() { if (reg.waiting) reg.waiting.postMessage('skipWaiting'); else if (reg.installing) reg.installing.addEventListener('statechange', go, { once: true }); })();
+      // Às vezes o navegador segura a troca enquanto a versão antiga ainda atende esta aba; nesse caso ela entra na próxima abertura.
+      setTimeout(() => { if (!document.hidden) say('A versão nova entra quando você fechar e abrir o JoyTune de novo.'); }, 5000);
     };
     // Versão nova pronta: o aviso some sozinho, então o botão "Atualizar" fica na barra até o usuário usar.
     const offer = () => {
@@ -137,4 +140,4 @@ if ('serviceWorker' in navigator && !IN_FRAME && window.isSecureContext && locat
 }
 
 // Acesso para testes automáticos e depuração
-window.__joytune = { E, S, P, R, cal, recs, schem, loadSong, get cfg() { return cfg; }, get CAL() { return CAL; }, poll, tryStart, setChordSlot, toggleRecord, startCal, encodePreset, decodePreset, applyCode, voiceChord, renderSettings };
+window.__joytune = { E, S, P, R, cal, recs, schem, setStyle, setChordSet, get cfg() { return cfg; }, get CAL() { return CAL; }, poll, tryStart, setChordSlot, toggleRecord, startCal, encodePreset, decodePreset, applyCode, voiceChord, renderSettings };

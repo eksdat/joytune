@@ -1,8 +1,8 @@
 // JoyTune — service worker: app shell em cache para funcionar offline.
-const VERSION = 'joytune-v5.2.1';
+const VERSION = 'joytune-v5.3.0';
 const SHELL = [
   './', './css/app.css', './manifest.webmanifest',
-  './js/audio.js', './js/bus.js', './js/config.js', './js/fretboard.js', './js/guitar.js', './js/input.js', './js/main.js', './js/mapping.js', './js/music.js', './js/recorder.js', './js/rhythm.js', './js/songs.js', './js/sounds.js', './js/theory.js', './js/ui/harmony.js', './js/ui/install.js', './js/ui/knob.js', './js/ui/mixer.js', './js/ui/schematic.js', './js/ui/settings.js', './js/ui/shell.js', './js/ui/touchpad.js', './js/util.js', './js/worklets/strings.js',
+  './js/audio.js', './js/bus.js', './js/config.js', './js/fretboard.js', './js/guitar.js', './js/input.js', './js/main.js', './js/mapping.js', './js/music.js', './js/recorder.js', './js/rhythm.js', './js/sounds.js', './js/theory.js', './js/ui/harmony.js', './js/ui/install.js', './js/ui/knob.js', './js/ui/mixer.js', './js/ui/schematic.js', './js/ui/settings.js', './js/ui/shell.js', './js/ui/touchpad.js', './js/util.js', './js/worklets/master.js', './js/worklets/strings.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/icon.svg',
 ];
 self.addEventListener('install', e => {
@@ -11,7 +11,9 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-self.addEventListener('message', e => { if (e.data === 'skipWaiting') self.skipWaiting(); });
+// waitUntil mantém o service worker vivo até a troca terminar; sem ele, o navegador às vezes o encerra antes e o
+// botão Atualizar não faz nada.
+self.addEventListener('message', e => { if (e.data === 'skipWaiting') e.waitUntil(self.skipWaiting()); });
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;

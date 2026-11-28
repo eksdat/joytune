@@ -318,11 +318,6 @@ input[type="range"] { accent-color: var(--accent); }
 .opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; }
 
 /* Música ativa: texto, sem caixa */
-.song { padding: 0 0 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
-.song-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.song-title { font: 600 15px var(--display); }
-.song-meta { margin: 4px 0 0; color: var(--ink-2); }
-.song-src { margin: 4px 0 0; font-size: 11px; color: var(--ink-3); }
 
 /* ---------- Mixer ---------- */
 .console { grid-area: mix; display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)) minmax(130px, .75fr) minmax(150px, 1fr); background: var(--panel); border-top: 1px solid var(--line); }
@@ -551,3 +546,4 @@ progress { width: 100%; height: 4px; accent-color: var(--accent); }
   .tp-str.hit i { animation: none; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+.shape-info .link { justify-self: start; padding: 0; font-size: 12px; }

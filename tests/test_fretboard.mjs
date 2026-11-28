@@ -1,6 +1,6 @@
 // Formas de acorde do modo Guitarra/Violão contra as formas que todo violonista conhece.
 // Uso: node tests/test_fretboard.mjs
-import { chordShape, shapeText, TUNING } from '../public/js/fretboard.js';
+import { chordShape, shapeText, TUNING, playShape } from '../public/js/fretboard.js';
 
 const Q = { '': [0, 4, 7, 12], m: [0, 3, 7, 12], 7: [0, 4, 7, 10], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], 'm7(b5)': [0, 3, 6, 10], '°7': [0, 3, 6, 9] };
 const PC = { C: 0, 'C#': 1, Db: 1, D: 2, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, Ab: 8, A: 9, Bb: 10, B: 11 };
@@ -30,6 +30,30 @@ for (let r = 0; r < 12; r++) for (const [q, iv] of Object.entries(Q)) for (const
     && (!played.length || Math.max(...played) - Math.min(...played) <= 3) && (!high || on[0][0] >= 5);   // aguda: fundamental da casa 5 em diante
   if (!ok) bad.push(`${r}${q}${high ? ' aguda' : ''}: ${shapeText(sh)}`);
 }
+// Power chords: três cordas (fundamental, quinta, oitava), fundamental no baixo, em todos os tons
+const P5 = [0, 7, 12, 19]; let badP = [];
+for (let r = 0; r < 12; r++) for (const high of [false, true]) {
+  const sh = chordShape({ rootPc: r, iv: P5 }, high), on = sh.frets.map((f, s) => [f, s]).filter(([f]) => f >= 0);
+  const ok = on.length === 3 && on.every(([f, s]) => [r, (r + 7) % 12].includes((TUNING[s] + f) % 12)) && (TUNING[on[0][1]] + on[0][0]) % 12 === r && (!high || on[0][0] >= 5);
+  if (!ok) badP.push(`${r}${high ? ' aguda' : ''}: ${shapeText(sh)}`);
+}
+check('power chords: E5 022xxx, A5 x022xx, C5 x355xx, F5 133xxx', ['022xxx', 'x022xx', 'x355xx', '133xxx'].join() === [4, 9, 0, 5].map(r => shapeText(chordShape({ rootPc: r, iv: P5 }))).join(), [4, 9, 0, 5].map(r => shapeText(chordShape({ rootPc: r, iv: P5 }))).join(' '));
+check('power chords em todos os tons: três cordas, fundamental no baixo', !badP.length, badP.slice(0, 4).join('; '));
+// Capotraste e afinações: a forma muda, o acorde que soa não
+const pcsOf = sh => sh.notes.filter(n => n != null).map(n => n % 12);
+const D = { rootPc: 2, iv: Q[''] }, E = { rootPc: 4, iv: Q[''] }, D5 = { rootPc: 2, iv: P5 }, Am = { rootPc: 9, iv: Q.m };
+const capo2 = playShape(D, false, 2);
+check('capo na casa 2: Ré com a forma de Dó (x54232), fundamental Ré no baixo', shapeText(capo2) === 'x54232' && capo2.notes[1] % 12 === 2, shapeText(capo2));
+const half = playShape(E, false, 0, 'half');
+check('meio tom abaixo: Mi com a forma de Fá (133211), soando Mi', shapeText(half) === '133211' && half.notes[0] === 40, shapeText(half) + ' ' + half.notes[0]);
+const dd = playShape(D, false, 0, 'dropd'), dd5 = playShape(D5, false, 0, 'dropd');
+check('Drop D: Ré ganha o Ré grave solto (0x0232) e o power chord vira um dedo só (000xxx)', shapeText(dd) === '0x0232' && dd.notes[0] === 38 && shapeText(dd5) === '000xxx', `${shapeText(dd)} ${shapeText(dd5)}`);
+let badT = [];
+for (let r = 0; r < 12; r++) for (const iv of [Q[''], Q.m, Q['7'], Q.maj7, Q.m7, P5]) for (const tun of ['standard', 'half', 'dropd']) for (const capo of [0, 3]) {
+  const sh = playShape({ rootPc: r, iv }, false, capo, tun), want = new Set(iv.map(i => (r + i) % 12));
+  if (!pcsOf(sh).every(pc => want.has(pc)) || pcsOf(sh)[0] !== r) badT.push(`${r} ${iv} ${tun} capo ${capo}: ${shapeText(sh)}`);
+}
+check('com qualquer capo e afinação, só notas do acorde e fundamental no baixo', !badT.length, badT.slice(0, 3).join('; '));
 check('todas as formas: só notas do acorde, fundamental no baixo, no máximo 4 casas de abertura, aguda com a fundamental da casa 5 em diante', !bad.length, bad.slice(0, 4).join('; '));
-console.log(`\n${CLASSIC.length + 1 - fail}/${CLASSIC.length + 1} passaram`);
+console.log(`\n${CLASSIC.length + 7 - fail}/${CLASSIC.length + 7} passaram`);
 process.exit(fail ? 1 : 0);

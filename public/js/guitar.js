@@ -7,8 +7,21 @@ export class Guitar {
   constructor(E, out) {
     const c = this.c = E.ctx; this.E = E; this.out = out;
     this.bus = c.createGain();                       // entrada do timbre (cordas)
-    this.post = c.createGain(); this.post.connect(out);
+    this.post = c.createGain(); this.post.gain.value = 1.8; this.post.connect(out);   // no mesmo nível do sax no mixer
     this.chain = [];
+    // Equalizador do amplificador (graves, médios, agudos), depois os pedais: chorus e trêmolo
+    const shelf = (type, f) => { const x = c.createBiquadFilter(); x.type = type; x.frequency.value = f; x.gain.value = 0; return x; };
+    this.eqLo = shelf('lowshelf', 120); this.eqMid = shelf('peaking', 750); this.eqMid.Q.value = .8; this.eqHi = shelf('highshelf', 3200);
+    this.eqLo.connect(this.eqMid); this.eqMid.connect(this.eqHi);
+    this.chDry = c.createGain(); this.chWet = c.createGain(); this.chWet.gain.value = 0;
+    this.chDelay = c.createDelay(.05); this.chDelay.delayTime.value = .014;
+    this.chLfo = c.createOscillator(); this.chLfo.frequency.value = .9; this.chDepth = c.createGain(); this.chDepth.gain.value = .0035;
+    this.chLfo.connect(this.chDepth); this.chDepth.connect(this.chDelay.delayTime); this.chLfo.start();
+    this.trem = c.createGain(); this.tremLfo = c.createOscillator(); this.tremDepth = c.createGain(); this.tremDepth.gain.value = 0;
+    this.tremLfo.connect(this.tremDepth); this.tremDepth.connect(this.trem.gain); this.tremLfo.start();
+    this.eqHi.connect(this.chDry); this.eqHi.connect(this.chDelay); this.chDelay.connect(this.chWet);
+    this.chDry.connect(this.trem); this.chWet.connect(this.trem); this.trem.connect(this.post);
+    this.amp = { gain: 50, bass: 0, mid: 0, treble: 0, chorus: 0, trem: 0, strum: 50 }; this.bpm = 100;
     this.node = null; this.ready = false; this.fallback = [];   // reserva sem AudioWorklet: um oscilador por corda
     this.timbre = null;
   }
@@ -32,16 +45,29 @@ export class Guitar {
     const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = T.hp; hp.Q.value = .6;
     const nodes = [hp];
     if (T.drive) {
-      const pre = c.createGain(); pre.gain.value = T.drive > 2 ? 3.2 : 1.4;
-      const sh = c.createWaveShaper(); sh.curve = driveCurve(T.drive); sh.oversample = '4x';
-      const level = c.createGain(); level.gain.value = T.drive > 2 ? .14 : .8;   // mesmo volume percebido dos outros timbres
+      // Ganho do amplificador: 50 = o timbre como foi pensado; menos limpa, mais distorce (o volume percebido fica parecido)
+      const k = T.drive * Math.pow(2, (this.amp.gain - 50) / 25), hot = k > 2;
+      const pre = c.createGain(); pre.gain.value = hot ? 3.2 : 1.4;
+      const sh = c.createWaveShaper(); sh.curve = driveCurve(Math.max(.5, k)); sh.oversample = '4x';
+      const level = c.createGain(); level.gain.value = hot ? .14 * Math.pow(T.drive / k, .35) : .8;
       nodes.push(pre, sh, level);
     }
     for (const [f, q, g] of T.peaks) { const pk = c.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = f; pk.Q.value = q; pk.gain.value = g; nodes.push(pk); }
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = T.lp; lp.Q.value = .5; nodes.push(lp);
-    this.bus.connect(nodes[0]); for (let i = 1; i < nodes.length; i++) nodes[i - 1].connect(nodes[i]); nodes[nodes.length - 1].connect(this.post);
+    this.bus.connect(nodes[0]); for (let i = 1; i < nodes.length; i++) nodes[i - 1].connect(nodes[i]); nodes[nodes.length - 1].connect(this.eqLo);
     this.chain = nodes;
   }
+  /** Amplificador, pedais e mão: { gain, bass, mid, treble (dB), chorus, trem (0–100), strum (velocidade 0–100) }. */
+  setAmp(a) {
+    const prevGain = this.amp.gain; this.amp = { ...this.amp, ...a }; const t = this.c.currentTime, A = this.amp;
+    this.eqLo.gain.setTargetAtTime(A.bass, t, .03); this.eqMid.gain.setTargetAtTime(A.mid, t, .03); this.eqHi.gain.setTargetAtTime(A.treble, t, .03);
+    this.chWet.gain.setTargetAtTime(A.chorus / 100 * .8, t, .03); this.chDry.gain.setTargetAtTime(1 - A.chorus / 100 * .25, t, .03);
+    const d = A.trem / 100 * .45; this.tremDepth.gain.setTargetAtTime(d, t, .03); this.trem.gain.setTargetAtTime(1 - d, t, .03);
+    this.setTempo(this.bpm);
+    if (A.gain !== prevGain && this.timbre) this.setTimbre(this.timbre.id);
+  }
+  /** Trêmolo no tempo do ritmo: duas pulsadas por batida (colcheias). */
+  setTempo(bpm) { this.bpm = bpm; this.tremLfo.frequency.setTargetAtTime(bpm / 60 * 2, this.c.currentTime, .05); }
   /**
     Batida: notes = nota MIDI por corda (6ª a 1ª; null = corda abafada). dir 'down' vai do grave ao agudo pegando todas;
     'up' volta do agudo e pega só as quatro mais agudas, como na mão. vel 0–1: mais forte = mais rápida e mais brilhante.
@@ -50,7 +76,8 @@ export class Guitar {
   strum(notes, dir, vel, when = 0) {
     const on = [0, 1, 2, 3, 4, 5].filter(s => notes[s] != null);
     const order = dir === 'up' ? on.slice(-4).reverse() : on;
-    const gap = (dir === 'up' ? lerp(.013, .006, vel) : lerp(.018, .008, vel));
+    const speed = Math.pow(2, (50 - this.amp.strum) / 50);   // velocidade da batida: 0 = o dobro do tempo entre cordas, 100 = metade
+    const gap = (dir === 'up' ? lerp(.013, .006, vel) : lerp(.018, .008, vel)) * speed;
     const t0 = Math.max(when, this.c.currentTime);
     const off = [0, 1, 2, 3, 4, 5].filter(s => notes[s] == null);
     if (off.length) this.send({ type: 'damp', s: off });
