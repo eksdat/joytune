@@ -23,6 +23,7 @@ O caminho até aqui, em versões:
 7. **Celular.** Quis que qualquer pessoa conseguisse usar, com ou sem controle. Entraram o controle na tela, as instruções de pareamento no Android e no iPhone e a instalação como app.
 8. **Guitarra e violão.** Quis tocar acordes como num violão. Entraram cordas com modelagem física rodando na thread de áudio, formas de acorde reais (as abertas e as com pestana que todo violonista conhece) e a batida pelos gatilhos, com a força vindo da velocidade do dedo.
 9. **Som bom para todo mundo.** Medi a saída antes de mexer em timbre e achei o problema: o volume geral ficava depois do limitador, e o compressor do navegador ainda somava ganho por conta própria, então o som estourava. Escrevi um limitador próprio na thread de áudio, equilibrei os canais por medição e troquei os acordes por conjuntos pensados para quem não estuda harmonia. As músicas deram lugar a batidas genéricas, e a guitarra ganhou amplificador, pedais, capotraste e afinações.
+10. **Ferramentas de quem toca.** Entraram o que o pessoal usa em app de música: metrônomo com contagem antes de gravar, looper com camadas no tempo do ritmo, troca de acorde que sempre cai no tempo e batida automática no violão. O looper roda num processador próprio na thread de áudio e começa no frame exato do compasso.
 
 ## Arquitetura
 
@@ -125,7 +126,7 @@ Em Ajustes → Controle → Gatilhos, o app descobre sozinho se os gatilhos do c
 - **Analógico:** sensibilidade (pede mais pressão ou reage a toque leve), zona morta (quanto do começo do curso é ignorado) e força máxima (em que ponto do curso o fôlego chega a 100%). Um medidor ao vivo mostra quanto você apertou e o fôlego que saiu.
 - **Digital:** quanto fôlego sai ao apertar.
 
-Sem controle, dá para tocar pelo teclado: J, K, L e Ç são as notas, Espaço é o fôlego, setas fazem a expressão, 1 a 8 escolhem o acorde e P liga o ritmo.
+Sem controle, dá para tocar pelo teclado: J, K, L e Ç são as notas, Espaço é o fôlego, setas fazem a expressão, 1 a 8 escolhem o acorde (1 a 4 são os principais), P liga o ritmo, N o metrônomo e O grava uma camada no looper.
 
 ### Na tela, sem controle
 
@@ -149,6 +150,14 @@ O conjunto fica no painel Harmonia, em **Acordes**. A posição de cada função
 
 No seletor do topo estão as batidas: **Pop, Rock, Funk, Reggae, Hip-hop, House, Lo-fi, Bossa e Electro Swing**. Cada uma traz andamento, balanço, bateria, linha de baixo, acompanhamento e a sequência que a Jam toca, e escolhe os timbres que combinam com ela. Se preferir os timbres de antes, o aviso tem **Desfazer**.
 
+### Ferramentas
+
+- **Metrônomo:** botão ao lado do Tap (ou tecla N). Clica em cada tempo, com o primeiro do compasso mais forte, e não entra na gravação.
+- **Contagem antes de gravar:** com o ritmo parado, Gravar dá um compasso de metrônomo e a gravação começa junto com o ritmo, no primeiro tempo. Dá para desligar em Ajustes → Som.
+- **Trocar acorde no tempo:** com o ritmo tocando, o acorde escolhido no stick espera o próximo tempo e entra junto com a banda, mesmo com o dedo adiantado. O próximo acorde fica marcado no painel.
+- **Batida automática (Guitarra e Violão):** com o ritmo tocando, segure o RT e a mão segue a batida do estilo (no Pop, para baixo e para cima). A pressão no gatilho dá a força.
+- **Looper:** no mixer. Grava o que você toca, a partir do próximo compasso, em ciclos de 1, 2 ou 4 compassos, e sobrepõe até 8 camadas, com Desfazer e Limpar. Parar o ritmo para o loop; o ritmo de volta traz o loop alinhado ao primeiro tempo. Mudar o andamento apaga o loop, porque ele foi gravado no andamento anterior. Também dá para pôr um botão do controle em Ajustes → Botões (Looper: gravar camada) ou usar a tecla O.
+
 ## Rodar localmente
 
 ```sh
@@ -160,13 +169,14 @@ Abra `http://localhost:8000`. Abrir o `index.html` direto do disco não funciona
 
 ## Testes
 
-`tests/test_e2e.py` sobe um servidor local, abre o app num Chromium sem janela e simula um controle substituindo `navigator.getGamepads`. Mais de 160 testes conferem comportamento, não só se a página abriu:
+`tests/test_e2e.py` sobe um servidor local, abre o app num Chromium sem janela e simula um controle substituindo `navigator.getGamepads`. Mais de 180 testes conferem comportamento, não só se a página abriu:
 
 - **Som:** medem o nível de áudio de cada canal do mixer para saber se a nota soou, se parou e se o mudo silenciou.
 - **Esquema:** o botão apertado acende e apaga, o gatilho preenche na proporção da pressão, o stick acompanha o movimento e nada se mexe com o controle parado.
 - **Telas:** oito tamanhos, do monitor grande ao celular deitado, sem rolagem lateral, com os controles essenciais visíveis e alvos de toque grandes o bastante.
 - **Atualização:** o layout aguenta o HTML novo com o CSS da versão anterior (o que o cache de quem ainda não atualizou entrega), e a versão nova aparece como botão "Atualizar" até ser aplicada.
 - **Saída:** com ritmo e sax no fôlego máximo, nenhum pico passa de −1 dBFS.
+- **Ferramentas:** cliques do metrônomo no andamento, contagem de quatro tempos antes de gravar, acorde que espera o tempo, batida automática seguindo o padrão e a pressão do RT, e o looper gravando, somando, desfazendo, parando com o ritmo e voltando alinhado.
 - **Acordes e batidas:** os três conjuntos em tom maior e menor, os setores largos das direções principais, a Jam tocando a sequência do estilo, os timbres que cada estilo escolhe, o Desfazer e a configuração antiga migrando sem perder mixer e botões.
 - **Gatilhos:** detecção de gatilho analógico ou digital, sensibilidade, zona morta e fôlego fixo do gatilho digital valendo no som, não só no medidor.
 - **Guitarra e violão:** a batida toca só as cordas da forma, na ordem certa, mais forte quando o gatilho é puxado mais rápido; dedilhado, forma aguda, abafar, troca de timbre, capotraste, afinação, amplificador, pedais e as cordas na tela.
@@ -237,6 +247,7 @@ public/                   o app publicado
     guitar.js             guitarra e violão: timbres, batida e dedilhado
     worklets/strings.js   as seis cordas, na thread de áudio
     worklets/master.js    compressor e limitador da saída, na thread de áudio
+    worklets/looper.js    looper: camadas no tempo do ritmo, na thread de áudio
     ui/                   componentes visuais: esquema, controle na tela, harmonia, mixer, ajustes, instalação
   sw.js                   cache offline
   manifest.webmanifest    instalação como app

@@ -6,6 +6,7 @@ import { cfg, save } from '../config.js';
 import { S, R, setChordSlot, leadMidi, harmonyChanged, setDuet, toggleJam, chordAt, progSlots, ringSlots, setChordSet, isStrings, currentShape, fingerString } from '../music.js';
 import { STRING_LABELS, shapeText } from '../fretboard.js';
 import { bindLabel } from '../input.js';
+import { changed } from '../bus.js';
 
 const KEY_SHORT = KEY_LABELS.map(l => l.replace(/ \(.*\)/, ''));
 const ringPos = i => { const a = (i * 45 - 90) * Math.PI / 180; return [150 + 104 * Math.cos(a), 100 + 70 * Math.sin(a)]; };
@@ -22,6 +23,8 @@ export function initHarmony() {
   $('#duet').addEventListener('change', e => setDuet(e.target.value));
   $('#ext').addEventListener('change', e => { cfg.ext = e.target.checked; harmonyChanged(); });
   $('#comp').addEventListener('change', e => { cfg.comp = e.target.checked; save(); });
+  $('#quant').addEventListener('change', e => { cfg.quant = e.target.checked; save(); });
+  $('#auto-strum').addEventListener('change', e => { cfg.autoStrum = e.target.checked; save(); changed('harmony'); });
   $('#jam').addEventListener('change', e => { if (cfg.jam !== e.target.checked) toggleJam(); });
   const sets = $('#chords'); for (const [k, label] of Object.entries(CHORD_SETS)) { const o = el('option', null, label); o.value = k; sets.append(o); }
   sets.addEventListener('change', () => setChordSet(sets.value));
@@ -43,6 +46,7 @@ export function renderHarmony() {
   $('#mode-chord').setAttribute('aria-pressed', String(cfg.mode === 'chord'));
   $('#mode-scale').setAttribute('aria-pressed', String(cfg.mode === 'scale'));
   $('#duet').value = cfg.duet; $('#ext').checked = cfg.ext; $('#comp').checked = cfg.comp; $('#jam').checked = cfg.jam;
+  $('#quant').checked = cfg.quant; $('#auto-strum').checked = cfg.autoStrum;
   $('#chords').value = cfg.chords;
   const slots = ringSlots();
   ringBtns.forEach((b, i) => {
@@ -57,7 +61,7 @@ export function renderHarmony() {
   }
   // Guitarra/Violão: a forma no braço aparece; as opções que só valem para a melodia somem
   const strings = isStrings();
-  $('#shape').hidden = !strings; $('#opt-mode').hidden = strings; $('#opt-duet').hidden = strings;
+  $('#shape').hidden = !strings; $('#opt-mode').hidden = strings; $('#opt-duet').hidden = strings; $('#opt-auto').hidden = !strings;
   $('#cap-btns').textContent = strings ? 'Cordas nos botões' : 'Notas nos botões';
   document.querySelectorAll('#btn-notes .bn-btn').forEach((e, k) => { e.textContent = bindLabel(cfg.map['note' + (k + 1)]); });
   last = {};
@@ -81,7 +85,7 @@ export function updateHarmony() {
       last.notes = ns;
     }
   }
-  const nx = R.on && cfg.jam ? R.nextSlot() : -1, rs = `${S.chordSlot}|${nx}`;
+  const nx = S.pending != null ? S.pending : R.on && cfg.jam ? R.nextSlot() : -1, rs = `${S.chordSlot}|${nx}`;   // próximo: o da Jam ou o que espera o tempo
   if (last.ring !== rs) { ringBtns.forEach((b, i) => { b.classList.toggle('on', i === S.chordSlot); b.classList.toggle('next', i === nx && i !== S.chordSlot); }); last.ring = rs; }
   const [x, y] = S.chordAxes, dx = 150 + x * 22, dy = 100 + y * 22, ds = `${dx.toFixed(1)},${dy.toFixed(1)}`;
   if (last.dot !== ds) { const d = $('#ring-dot'), v = $('#ring-vec'); d.setAttribute('cx', dx); d.setAttribute('cy', dy); v.setAttribute('x2', dx); v.setAttribute('y2', dy); v.classList.toggle('on', Math.hypot(x, y) > .15); last.dot = ds; }

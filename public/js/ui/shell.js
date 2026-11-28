@@ -8,7 +8,7 @@ import { cfg } from '../config.js';
 import { say, changed } from '../bus.js';
 import { E } from '../audio.js';
 import { P, F, TOUCH, actionOfKey, bindKey, bindLabel, cal, calPrompt, CAL_STEPS, skipCalStep, finishCal } from '../input.js';
-import { S, R, readout, toggleRhythm, setBpm, tapTempo, setStyle, restoreStyle, releaseAll, applyEngine, isStrings, stringTimbre, setPlay } from '../music.js';
+import { S, R, readout, toggleRhythm, setBpm, tapTempo, setStyle, restoreStyle, releaseAll, applyEngine, startRecording, toggleMetro, isStrings, stringTimbre, setPlay } from '../music.js';
 import { recs, rec, toggleRecord, saveFile, removeRec } from '../recorder.js';
 import { SLOTS } from './schematic.js';
 
@@ -62,7 +62,8 @@ export function initTopBar({ openSettings, openRecs }) {
   });
   document.querySelectorAll('#play-mode [data-play]').forEach(b => b.addEventListener('click', () => setPlay(b.dataset.play)));
   $('#btn-play').addEventListener('click', async () => { if (!E.ready) await E.init(); toggleRhythm(); });
-  $('#btn-rec').addEventListener('click', () => toggleRecord());
+  $('#btn-rec').addEventListener('click', () => startRecording());
+  $('#btn-metro').addEventListener('click', () => toggleMetro());
   $('#btn-recs').addEventListener('click', openRecs);
   $('#bpm-down').addEventListener('click', () => setBpm(cfg.bpm - 1));
   $('#bpm-up').addEventListener('click', () => setBpm(cfg.bpm + 1));
@@ -89,7 +90,7 @@ export function renderTransport() {
   $('#rec-count').textContent = recs.length ? String(recs.length) : '';
   $('#btn-recs').setAttribute('aria-label', recs.length ? `Gravações (${recs.length})` : 'Gravações');
   if (document.activeElement !== $('#bpm')) $('#bpm').value = cfg.bpm;
-  $('#style').value = cfg.style;
+  $('#style').value = cfg.style; $('#btn-metro').setAttribute('aria-pressed', String(cfg.metro));
   document.querySelectorAll('#play-mode [data-play]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.play === cfg.play)));
 }
 export function renderConnection() {

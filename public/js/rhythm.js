@@ -7,7 +7,10 @@ import { cfg } from './config.js';
 
 export class Rhythm {
   constructor(E, music) { this.E = E; this.music = music; this.on = false; this.timer = 0; this.beats = []; this.progPos = -1; this.bar = 0; }
-  start() { if (this.on || !this.E.ready) return; this.on = true; this.step = 0; this.progPos = -1; this.bar = 0; this.barStart = this.E.now + .08; this.timer = setInterval(() => this.tick(), 25); this.tick(); }
+  /** Começa o ritmo; at: hora exata do primeiro tempo no relógio do áudio (contagem antes de gravar). */
+  start(at) { if (this.on || !this.E.ready) return; this.on = true; this.step = 0; this.progPos = -1; this.bar = 0; this.barStart = Math.max(at || 0, this.E.now + .08); this.timer = setInterval(() => this.tick(), 25); this.tick(); }
+  /** Hora (relógio do áudio) do próximo começo de compasso. */
+  nextBar() { const bar = 4 * 60 / cfg.bpm; let t = this.barStart; while (t < this.E.now + .05) t += bar; return t; }
   stop() { this.on = false; clearInterval(this.timer); }
   stepTime(s) { const beat = 60 / cfg.bpm, sw = cfg.swing, b = Math.floor(s / 4), r = s % 4; return this.barStart + (b + [0, sw / 2, sw, sw + (1 - sw) / 2][r]) * beat; }
   tick() {
@@ -28,7 +31,14 @@ export class Rhythm {
       ch = this.music.chordAt(slot); voicing = voiceChord(ch, this.music.voicing(), cfg.ext);
       setTimeout(() => { if (this.on && cfg.jam) this.music.jamChord(slot); }, Math.max(0, (t - this.E.now) * 1000));
     }
+    // Acorde escolhido no stick com "trocar no tempo": entra no próximo tempo, junto com o ritmo
+    if (step % 4 === 0 && !cfg.jam) {
+      const ps = this.music.pending();
+      if (ps != null) { ch = this.music.chordAt(ps); voicing = voiceChord(ch, voicing, cfg.ext); setTimeout(() => this.music.applyPending(ps), Math.max(0, (t - this.E.now) * 1000)); }
+    }
     const next = cfg.jam ? this.music.chordAt(prog[(this.progPos + 1) % prog.length]) : ch;
+    if (cfg.metro && step % 4 === 0) this.E.click(t, step === 0);
+    this.music.strumAt(step, t, ch);
     for (const [name, pat] of Object.entries(st.p)) { const c = pat[step]; const hv = .9 + Math.random() * .14; if (c === 'x') this.E.drum(name, t, hv); else if (c === 'o') this.E.drum(name, t, .45 * hv); }
     const root = 36 + pc12(ch.rootPc - 36);
     if (st.walk) {

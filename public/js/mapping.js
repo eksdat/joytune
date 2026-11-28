@@ -20,6 +20,7 @@ export const ACTIONS = [
   { id: 'rhythm', label: 'Ritmo', short: 'Ritmo', hint: 'liga e desliga', group: 'rhythm', kind: 'btn' },
   { id: 'mode', label: 'Trocar instrumento do solo', short: 'Instrumento', hint: 'próximo timbre', group: 'system', kind: 'btn' },
   { id: 'record', label: 'Gravar', short: 'Gravar', hint: 'ou os dois botões do meio juntos', group: 'system', kind: 'btn' },
+  { id: 'loop', label: 'Looper: gravar camada', short: 'Looper', hint: 'grava a partir do próximo compasso', group: 'system', kind: 'btn' },
 ];
 export const ACT = Object.fromEntries(ACTIONS.map(a => [a.id, a]));
 // No modo Guitarra/Violão as mesmas ações tocam cordas: os nomes e as dicas mudam, o mapa de botões é o mesmo.
@@ -44,7 +45,7 @@ export const DEFAULT_MAP = {
   register: { t: 'b', i: 5 }, airLead: { t: 'b', i: 7 }, fall: { t: 'b', i: 11 }, exprStick: { t: 's', x: 2, y: 3 },
   airSection: { t: 'b', i: 6 }, chordStick: { t: 's', x: 0, y: 1 }, jam: { t: 'b', i: 10 },
   kick: { t: 'b', i: 13 }, snare: { t: 'b', i: 14 }, hatC: { t: 'b', i: 15 }, hatO: { t: 'b', i: 12 },
-  drumBank: { t: 'b', i: 4 }, rhythm: { t: 'b', i: 8 }, mode: { t: 'b', i: 9 }, record: { t: 'b', i: 16 },
+  drumBank: { t: 'b', i: 4 }, rhythm: { t: 'b', i: 8 }, mode: { t: 'b', i: 9 }, record: { t: 'b', i: 16 }, loop: null,
 };
 export const FAMILIES = {
   xbox: { label: 'Xbox e parecidos (GameSir, 8BitDo)', short: 'Xbox', layout: 'asym', names: ['A','B','X','Y','LB','RB','LT','RT','View','Menu','L3','R3','↑','↓','←','→','Central'], glyphs: ['A','B','X','Y'] },

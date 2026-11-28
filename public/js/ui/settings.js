@@ -55,6 +55,7 @@ export function initSettings() {
   $('#r-swing').addEventListener('input', e => { cfg.swing = Number(e.target.value) / 100; $('#o-swing').textContent = `${e.target.value}%`; save(); });
   let roomTimer = 0;
   $('#r-room').addEventListener('input', e => { cfg.room = Number(e.target.value); $('#o-room').textContent = `${cfg.room}%`; save(); clearTimeout(roomTimer); roomTimer = setTimeout(() => E.setRoom(cfg.room), 200); });
+  $('#count-in').addEventListener('change', e => { cfg.countIn = e.target.checked; save(); });
   $('#delay-time').addEventListener('change', e => { cfg.delayT = Number(e.target.value); save(); E.setDelayTime(); });
   $('#share-copy').addEventListener('click', async () => {
     const v = $('#share-link').value;
@@ -102,7 +103,7 @@ export function renderSettings() {
   renderMap(); renderTrig();
   // Som
   const sw = Math.round(cfg.swing * 100); $('#r-swing').value = sw; $('#o-swing').textContent = `${sw}%`;
-  $('#r-room').value = cfg.room; $('#o-room').textContent = `${cfg.room}%`; $('#delay-time').value = String(cfg.delayT);
+  $('#r-room').value = cfg.room; $('#o-room').textContent = `${cfg.room}%`; $('#delay-time').value = String(cfg.delayT); $('#count-in').checked = cfg.countIn;
   renderGuitar(); renderHelp();
 }
 

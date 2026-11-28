@@ -2,6 +2,18 @@
 
 Formato baseado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [5.4.0] - 2026-11-28
+
+### Adicionado
+- Metrônomo no topo (tecla N), com o primeiro tempo acentuado e fora da gravação.
+- Contagem de um compasso antes de gravar com o ritmo parado; a gravação e o ritmo começam juntos (Ajustes → Som).
+- Trocar acorde no tempo: com o ritmo tocando, o acorde do stick entra no próximo tempo, marcado no painel.
+- Batida automática na Guitarra e no Violão: com o ritmo tocando, segurar o RT segue a batida do estilo; a pressão dá a força.
+- Looper no mixer: grava o que você toca em ciclos de 1, 2 ou 4 compassos, até 8 camadas, com Desfazer, Limpar, volume e medidor. Tecla O e ação mapeável em Ajustes → Botões.
+
+### Alterado
+- Gravar pelo controle (botão central ou View + Menu) usa a contagem quando o ritmo está parado.
+
 ## [5.3.0] - 2026-11-28
 
 ### Adicionado

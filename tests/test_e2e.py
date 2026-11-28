@@ -57,7 +57,10 @@ def wait_js(pg, expr, timeout=8000):
     """Espera uma expressão ficar verdadeira. Não usa wait_for_function: ela cria código com eval, e a CSP do app bloqueia."""
     t0 = time.time()
     while time.time() - t0 < timeout / 1000:
-        if pg.evaluate(expr): return True
+        try:
+            if pg.evaluate(expr): return True
+        except Exception:   # a página pode estar recarregando bem nessa hora
+            pass
         pg.wait_for_timeout(100)
     return False
 def pick(pg, ch, value):
@@ -226,8 +229,17 @@ try:
     inst1 = J(pg, 'cfg.inst')
     check('Menu troca o instrumento e o mixer acompanha', inst1 != inst0 and pg.evaluate("document.querySelector('#panel-mix .ch[data-ch=lead] select').value") == inst1, f'{inst0}->{inst1}')
     on0 = J(pg, 'R.on')
-    tap(pg, 16); pg.evaluate('window.__btn(0, 1)'); pg.wait_for_timeout(700); pg.evaluate('window.__btn(0, 0)'); tap(pg, 16); pg.wait_for_timeout(500)
+    # Contagem: com o ritmo parado, um compasso de metrônomo e a gravação começa junto com o ritmo, no primeiro tempo
+    clicks = pg.evaluate("(() => { const E = window.__joytune.E, c = E.click.bind(E); window.__clk = []; E.click = (t, a) => { window.__clk.push([Math.round((t - E.now) * 1000), !!a]); return c(t, a); }; })()")
+    tap(pg, 16); pg.wait_for_timeout(150); counting = bool(J(pg, 'S.counting')); clk = pg.evaluate('window.__clk.splice(0)')
+    beat = 60000 / J(pg, 'cfg.bpm')
+    check('contagem antes de gravar: 4 cliques no andamento, o primeiro acentuado, ainda sem gravar', counting and len(clk) == 4 and clk[0][1] and not clk[1][1] and abs((clk[3][0] - clk[0][0]) - 3 * beat) < 15 and not has(pg, '#btn-rec', 'on'), clk)
+    wait_js(pg, "document.querySelector('#btn-rec').classList.contains('on')", 4000)
+    check('depois da contagem, o ritmo e a gravação começam juntos', J(pg, 'R.on') and has(pg, '#btn-rec', 'on'))
+    pg.evaluate('window.__btn(0, 1)'); pg.wait_for_timeout(700); pg.evaluate('window.__btn(0, 0)'); tap(pg, 16); pg.wait_for_timeout(500)
     check('botão central grava e para', J(pg, 'recs.length') == 1 and J(pg, 'recs[0].size') > 2000)
+    pg.evaluate("window.__joytune.toggleRhythm()") if J(pg, 'R.on') != on0 else None
+    pg.evaluate("window.__joytune.cfg.countIn = false")   # o resto dos testes de gravação: sem contagem
     pg.evaluate('window.__btn(8, 1); window.__btn(9, 1)'); pg.wait_for_timeout(80); pg.evaluate('window.__btn(8, 0); window.__btn(9, 0)'); pg.wait_for_timeout(80)
     rec_on = has(pg, '#btn-rec', 'on')
     pg.evaluate('window.__btn(1, 1)'); pg.wait_for_timeout(600); pg.evaluate('window.__btn(1, 0)')
@@ -375,6 +387,74 @@ try:
     pm.screenshot(path=str(OUT / '10-batidas.png'))
     check('batidas e acordes sem erros', not merr, merr[:2])
     mc.close()
+
+    # --- Ferramentas: metrônomo, troca de acorde no tempo, batida automática e looper ---
+    tc = br.new_context(viewport={'width': 1440, 'height': 900}, service_workers='block')
+    tl = tc.new_page(); terr = []; tl.on('pageerror', lambda e: terr.append(str(e)))
+    tl.add_init_script(FAKE); tl.goto(URL); tl.wait_for_timeout(500); tl.click('#btn-start'); tl.wait_for_timeout(300)
+    tl.evaluate('window.__padOn()'); tl.wait_for_timeout(200)
+    tl.evaluate("(() => { const E = window.__joytune.E, c = E.click.bind(E); window.__clk = 0; E.click = (t, a) => { window.__clk++; return c(t, a); }; })()")
+    tl.click('#btn-metro'); tl.click('#btn-play'); tl.wait_for_timeout(2500); n_clk = tl.evaluate('window.__clk')
+    check('metrônomo: um clique por tempo com o ritmo tocando, botão marcado', J(tl, 'cfg.metro') and attr(tl, '#btn-metro', 'aria-pressed') == 'true' and 3 <= n_clk <= 6, n_clk)
+    tl.keyboard.press('KeyN'); tl.wait_for_timeout(50)
+    check('tecla N desliga o metrônomo', not J(tl, 'cfg.metro') and attr(tl, '#btn-metro', 'aria-pressed') == 'false')
+    if J(tl, 'cfg.jam'): tl.click('.switch-row:has(#jam)')
+    tl.wait_for_timeout(100); cur = J(tl, 'S.chordSlot'); tgt = 6 if cur != 6 else 2
+    tl.evaluate(f'window.__joytune.setChordSlot({tgt}, false)'); right_away = J(tl, 'S.chordSlot'); pend = J(tl, 'S.pending'); tl.wait_for_timeout(40)
+    ring_next = tl.evaluate("[...document.querySelectorAll('#ring .rc')].findIndex(b => b.classList.contains('next'))")
+    wait_js(tl, 'window.__joytune.S.pending === null', 1500)
+    check('trocar acorde no tempo: o acorde novo espera o próximo tempo (marcado no anel) e entra nele', right_away == cur and pend == tgt and ring_next == tgt and J(tl, 'S.chordSlot') == tgt, f'{cur} {right_away} {pend} {ring_next}')
+    tl.click('.switch-row:has(#quant)'); tl.evaluate('window.__joytune.setChordSlot(4, false)')
+    check('sem trocar no tempo: o acorde muda na hora', J(tl, 'S.chordSlot') == 4 and not J(tl, 'cfg.quant'))
+    tl.click('.switch-row:has(#quant)')
+    # Batida automática: violão com o ritmo tocando, RT segurado segue o padrão do Pop
+    tl.click('#play-mode [data-play=acoustic]'); wait_js(tl, 'window.__joytune.E.guitar.ready'); tl.wait_for_timeout(150)
+    check('opção de batida automática aparece no violão', tl.is_visible('#opt-auto') and tl.is_checked('#auto-strum'))
+    tl.evaluate("(() => { const g = window.__joytune.E.guitar, s = g.strum.bind(g); window.__st = []; g.strum = (n, d, v, w) => { window.__st.push([d, Math.round(v * 100) / 100]); return s(n, d, v, w); }; })()")
+    tl.wait_for_timeout(600); idle = tl.evaluate('window.__st.length')
+    tl.evaluate('window.__btn(7, 1)'); tl.wait_for_timeout(2400); tl.evaluate('window.__btn(7, 0)'); st_full = tl.evaluate('window.__st.splice(0)')
+    tl.evaluate('window.__btn(7, .35)'); tl.wait_for_timeout(2400); tl.evaluate('window.__btn(7, 0)'); st_soft = tl.evaluate('window.__st.splice(0)')
+    dirs = [d for d, _ in st_full]
+    check('batida automática: sem RT não toca; com RT segue o padrão (para baixo e para cima) no tempo', idle == 0 and 4 <= len(st_full) <= 8 and 'down' in dirs and 'up' in dirs, f'{idle} {st_full}')
+    avg = lambda xs: sum(v for _, v in xs) / max(len(xs), 1)
+    check('batida automática: menos pressão no RT, batida mais leve', st_soft and avg(st_soft) < avg(st_full) - .15, f'{avg(st_soft):.2f} < {avg(st_full):.2f}')
+    tl.click('.switch-row:has(#auto-strum)'); tl.evaluate("window.__st = []")
+    tl.evaluate('window.__btn(7, .4)'); tl.wait_for_timeout(16); tl.evaluate('window.__btn(7, 1)'); tl.wait_for_timeout(600); tl.evaluate('window.__btn(7, 0)')
+    check('batida automática desligada: RT volta a ser uma batida por puxada', len(tl.evaluate('window.__st')) == 1, tl.evaluate('window.__st'))
+    tl.click('.switch-row:has(#auto-strum)')
+    tl.click('#play-mode [data-play=melody]'); tl.wait_for_timeout(150)
+    # Looper: grava o canal do solo em ciclos de 1 compasso, sobrepõe camadas, desfaz e limpa
+    wait_js(tl, '!!window.__joytune.E.looper')
+    check('looper no mixer, vazio', tl.is_visible('.ch.loop') and 'Vazio' in txt(tl, '#loop-info') and tl.is_disabled('#loop-undo'))
+    tl.select_option('#loop-bars', '1'); tl.wait_for_timeout(50)
+    tl.click('#loop-rec'); tl.wait_for_timeout(50)
+    check('gravar loop: espera o compasso e mostra que vai gravar', J(tl, 'E.loopState.recording') and tl.inner_text('#loop-rec') == 'Cancelar', txt(tl, '#loop-info'))
+    tl.evaluate('window.__btn(0, 1); window.__btn(7, .8)')
+    wait_js(tl, '!window.__joytune.E.loopState.recording && window.__joytune.E.loopState.layers === 1', 7000)
+    tl.evaluate('window.__btn(0, 0); window.__btn(7, 0)'); tl.wait_for_timeout(300)
+    check('um ciclo depois a camada entra no loop', J(tl, 'E.loopState.layers') == 1 and '1 camada' in txt(tl, '#loop-info') and tl.is_disabled('#loop-bars') and tl.inner_text('#loop-rec') == 'Nova camada', txt(tl, '#loop-info'))
+    for ch_ in ['harm', 'bass', 'drums']: tl.evaluate(f"window.__joytune.cfg.mix.{ch_}.m = true")
+    tl.evaluate('window.__joytune.E.applyMix()'); tl.wait_for_timeout(300)
+    loop_lvl = rms(tl, 1500); lead_lvl = rms(tl, 300, 'lead')
+    check('o loop toca sozinho: sem nota no solo e com a banda muda, o master tem som', loop_lvl > .01 and lead_lvl < .003 and not J(tl, 'S.sounding'), f'{loop_lvl:.3f} {lead_lvl:.4f}')
+    tl.click('#loop-rec'); tl.evaluate('window.__btn(2, 1); window.__btn(7, .8)')
+    wait_js(tl, 'window.__joytune.E.loopState.layers === 2', 7000); tl.evaluate('window.__btn(2, 0); window.__btn(7, 0)')
+    check('nova camada se soma à primeira', J(tl, 'E.loopState.layers') == 2 and '2 camadas' in txt(tl, '#loop-info'))
+    tl.click('#loop-undo'); tl.wait_for_timeout(150)
+    check('Desfazer tira a última camada', J(tl, 'E.loopState.layers') == 1)
+    tl.click('#btn-play'); tl.wait_for_timeout(300)
+    stopped = tl.evaluate("async () => { const E = window.__joytune.E; let p = 0; for (let i = 0; i < 30; i++) { p = Math.max(p, E.levelLoop()); await new Promise(r => setTimeout(r, 20)); } return p; }")
+    check('parar o ritmo para o loop junto (sem perder as camadas)', J(tl, 'E.loopState.paused') and J(tl, 'E.loopState.layers') == 1 and stopped < .001, f"{J(tl, 'E.loopState')} {stopped:.4f}")
+    tl.click('#btn-play'); tl.wait_for_timeout(600)
+    check('ritmo de volta: o loop volta alinhado ao primeiro tempo', not J(tl, 'E.loopState.paused') and rms(tl, 1500) > .01 and abs(J(tl, 'E.loopState.origin') / J(tl, 'E.ctx.sampleRate') - J(tl, 'R.barStart')) < .01)
+    tl.click('#bpm-up')
+    tl.wait_for_timeout(200)
+    check('mudar o andamento apaga o loop e avisa', J(tl, 'E.loopState.layers') == 0 and 'andamento' in txt(tl, '#toast-text'), txt(tl, '#toast-text'))
+    tl.keyboard.press('KeyO'); tl.wait_for_timeout(80)
+    check('tecla O grava loop', J(tl, 'E.loopState.recording')); tl.click('#loop-clear'); tl.wait_for_timeout(100)
+    check('Limpar zera o looper', J(tl, 'E.loopState.layers') == 0 and not J(tl, 'E.loopState.recording'))
+    check('ferramentas sem erros', not terr, terr[:2])
+    tc.close()
 
     # --- Guitarra e violão: batida nos gatilhos, dedilhado nos botões, forma no braço ---
     gc = br.new_context(viewport={'width': 1440, 'height': 900}, service_workers='block')

@@ -1,8 +1,8 @@
 // JoyTune — service worker: app shell em cache para funcionar offline.
-const VERSION = 'joytune-v5.3.0';
+const VERSION = 'joytune-v5.4.0';
 const SHELL = [
   './', './css/app.css', './manifest.webmanifest',
-  './js/audio.js', './js/bus.js', './js/config.js', './js/fretboard.js', './js/guitar.js', './js/input.js', './js/main.js', './js/mapping.js', './js/music.js', './js/recorder.js', './js/rhythm.js', './js/sounds.js', './js/theory.js', './js/ui/harmony.js', './js/ui/install.js', './js/ui/knob.js', './js/ui/mixer.js', './js/ui/schematic.js', './js/ui/settings.js', './js/ui/shell.js', './js/ui/touchpad.js', './js/util.js', './js/worklets/master.js', './js/worklets/strings.js',
+  './js/audio.js', './js/bus.js', './js/config.js', './js/fretboard.js', './js/guitar.js', './js/input.js', './js/main.js', './js/mapping.js', './js/music.js', './js/recorder.js', './js/rhythm.js', './js/sounds.js', './js/theory.js', './js/ui/harmony.js', './js/ui/install.js', './js/ui/knob.js', './js/ui/mixer.js', './js/ui/schematic.js', './js/ui/settings.js', './js/ui/shell.js', './js/ui/touchpad.js', './js/util.js', './js/worklets/looper.js', './js/worklets/master.js', './js/worklets/strings.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/icon.svg',
 ];
 self.addEventListener('install', e => {

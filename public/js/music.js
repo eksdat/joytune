@@ -9,7 +9,7 @@ import { cfg, save, clone } from './config.js';
 import { E } from './audio.js';
 import { Rhythm } from './rhythm.js';
 import { P, hooks, getPad, padLost, normalize, mergeTouch, bVal, bDown, bStick, kbDown, kbAnalog, kbExpr, KB_HIT, TRIG, trigCurve, observeTriggers, deadzone, cal, calStep, learn, learnStep, bindLabel } from './input.js';
-import { toggleRecord } from './recorder.js';
+import { toggleRecord, rec } from './recorder.js';
 import { say, changed } from './bus.js';
 
 /* ---------- Harmonia: os oito acordes do stick no tom, escala e conjunto escolhidos ---------- */
@@ -25,6 +25,8 @@ export const S = {
   air: 0, rt: 0, sec: 0, reg: false, held: [], fallBlock: false, bend: 0, vib: 0, mute: 0, prev: {}, resync: true, combo: false,
   chordAxes: [0, 0], vpad: null, keyboardMode: false, played: false,
   strum: null,   // guitarra/violão: última batida ou corda { dir, vel, t, name }
+  pending: null, // acorde escolhido que entra no próximo tempo (trocar no tempo)
+  autoLvl: 0,    // pressão do RT na batida automática
 };
 S.voicing = voiceChord(S.chord, null, cfg.ext);
 
@@ -34,7 +36,8 @@ export function param(label, value) { readout.label = label; readout.value = val
 const pct = v => `${Math.round(v * 100)}%`;
 const DRUM_NAMES = { kick: 'Bumbo', snare: 'Caixa', hatC: 'Chimbal', hatO: 'Chimbal aberto', tom: 'Tom', clap: 'Palma', shaker: 'Shaker', crash: 'Prato' };
 
-export const R = new Rhythm(E, { chord: () => S.chord, voicing: () => S.voicing, chordAt, prog: progSlots, jamChord: slot => setChordSlot(slot, true) });
+export const R = new Rhythm(E, { chord: () => S.chord, voicing: () => S.voicing, chordAt, prog: progSlots, jamChord: slot => setChordSlot(slot, true),
+  pending: () => S.pending, applyPending: slot => { if (S.pending === slot) { S.pending = null; applySlot(slot); } }, strumAt: (step, t, ch) => strumAt(step, t, ch) });
 hooks.release = () => releaseAll();
 hooks.resync = () => { S.resync = true; };
 E.onReady = () => { E.harm.setVoicing(S.voicing); S.resync = true; };
@@ -63,8 +66,13 @@ function pressNote(k) {
 }
 export function setChordSlot(idx, auto) {
   if (!auto && cfg.jam && R.on) { cfg.jam = false; save(); changed('transport'); say(`Acorde escolhido no stick: a Jam foi desligada. ${bindLabel(cfg.map.jam)} liga de novo.`); }
-  if (idx === S.chordSlot && !auto) return;
-  S.chordSlot = idx; S.chord = chordAt(idx); S.voicing = voiceChord(S.chord, S.voicing, cfg.ext);
+  if (idx === S.chordSlot && !auto) { S.pending = null; return; }
+  // Com o ritmo tocando, o acorde novo espera o próximo tempo: a troca cai sempre no tempo, mesmo com o dedo adiantado
+  if (!auto && cfg.quant && R.on) { S.pending = idx; return; }
+  applySlot(idx);
+}
+function applySlot(idx) {
+  S.pending = null; S.chordSlot = idx; S.chord = chordAt(idx); S.voicing = voiceChord(S.chord, S.voicing, cfg.ext);
   if (E.ready) E.harm.setVoicing(S.voicing);
 }
 function handleChordStick(x, y) {
@@ -99,11 +107,12 @@ export function poll() {
   if (S.resync) { S.prev = now; S.resync = false; return; }
   const prev = S.prev, edge = id => now[id] && !prev[id], rel = id => !now[id] && prev[id];
   // Sistema: a combinação ritmo + instrumento grava; sozinhos, agem ao soltar para não disparar junto.
-  if (now.rhythm && now.mode && !S.combo) { S.combo = true; toggleRecord(); }
+  if (now.rhythm && now.mode && !S.combo) { S.combo = true; startRecording(); }
   if (rel('rhythm') && !S.combo) toggleRhythm();
   if (rel('mode') && !S.combo) nextInstrument();
   if (!now.rhythm && !now.mode) S.combo = false;
-  if (edge('record')) toggleRecord();
+  if (edge('record')) startRecording();
+  if (edge('loop')) loopRecord();
   if (edge('jam')) toggleJam();
   // Bateria
   const bank2 = now.drumBank;
@@ -190,10 +199,21 @@ function trigStrum(st, depth, now, dir) {
   } else if (!st.armed && depth < .2) st.armed = true;
   st.v = depth;
 }
+/** Batida automática: com o ritmo tocando, segurar o RT faz a mão seguir o padrão do estilo, no tempo. A pressão dá a força. */
+export const autoStrumOn = () => isStrings() && cfg.autoStrum && R.on;
+function strumAt(step, t, ch) {
+  if (!autoStrumOn() || S.autoLvl < .12) return;
+  const c = (STYLES[cfg.style].strum || '')[step]; if (!c || c === '.') return;
+  const dir = c === 'D' || c === 'd' ? 'down' : 'up', vel = (c === c.toUpperCase() ? 1 : .6) * (.35 + .65 * S.autoLvl);
+  E.guitar.strum(playShape(ch, S.reg, cfg.gtr.capo, cfg.gtr.tuning).notes, dir, vel, t);
+  setTimeout(() => { S.strum = { dir, vel, t: performance.now(), name: ch.name }; S.played = true; }, Math.max(0, (t - E.now) * 1000));
+}
 function stringsPoll(vp, now, edge, t0) {
   const map = cfg.map;
   S.reg = now.register; if (edge('register')) param('Forma', 'aguda, mais alto no braço');
-  trigStrum(TRIG_STRUM.down, trigCurve(Math.max(bVal(vp, map.airLead), kbAnalog('airLead'))), t0, 'down');
+  const rt = trigCurve(Math.max(bVal(vp, map.airLead), kbAnalog('airLead')));
+  if (autoStrumOn()) { if (rt > .12 && S.autoLvl <= .12) param('Batida automática', `${STYLES[cfg.style].label}, segue o ritmo`); S.autoLvl = rt; TRIG_STRUM.down.armed = rt < .2; }
+  else { S.autoLvl = 0; trigStrum(TRIG_STRUM.down, rt, t0, 'down'); }
   trigStrum(TRIG_STRUM.up, trigCurve(Math.max(bVal(vp, map.airSection), kbAnalog('airSection'))), t0, 'up');
   for (let k = 0; k < 4; k++) if (edge('note' + (k + 1))) { const s = fingerString(k); pluckString(s, .75); param('Dedilhado', `${['bordão', '3ª corda', '2ª corda', '1ª corda'][k]}`); }
   if (edge('fall')) { E.guitar.choke(); S.strum = null; param('Abafar', 'todas as cordas'); }
@@ -230,10 +250,49 @@ export function setVoice(ch, id) {
   else return;
   save(); changed('mixer');
 }
-export function toggleRhythm() { if (!E.ready) return; if (R.on) R.stop(); else R.start(); changed('transport'); }
+/** Liga o ritmo; o looper volta a tocar alinhado ao primeiro tempo. */
+function rhythmStart(at) { R.start(at); if (E.ready) E.loopCmd({ cmd: 'realign', at: Math.round(R.barStart * E.ctx.sampleRate) }); }
+function rhythmStop() { R.stop(); if (E.ready) E.loopCmd({ cmd: 'pause' }); if (S.pending != null) applySlot(S.pending); }
+export function toggleRhythm() { if (!E.ready) return; if (R.on) rhythmStop(); else rhythmStart(); changed('transport'); }
+/* ---------- Looper ---------- */
+/**
+  Grava uma camada do que você toca, alinhada ao próximo compasso, com o tamanho escolhido (1, 2 ou 4 compassos).
+  Sem ritmo tocando, o ritmo começa junto. Apertar de novo antes de começar cancela.
+*/
+export function loopRecord() {
+  if (!E.ready || !E.looper) { say('O looper precisa de um navegador com AudioWorklet (Chrome, Edge, Safari ou Firefox atuais).'); return; }
+  const st = E.loopState;
+  if (st.recording) { E.loopCmd({ cmd: 'cancel' }); param('Looper', 'gravação cancelada'); return; }
+  if (st.layers >= 8) { say('O looper guarda até 8 camadas. Desfaça uma para gravar outra.'); return; }
+  if (!R.on) { rhythmStart(); changed('transport'); }
+  const sr = E.ctx.sampleRate, len = st.layers ? st.len : Math.round(cfg.loopBars * 4 * 60 / cfg.bpm * sr);
+  E.loopCmd({ cmd: 'rec', at: Math.round(R.nextBar() * sr), len });
+  param('Looper', st.layers ? `camada ${st.layers + 1} a partir do próximo compasso` : `grava ${cfg.loopBars === 1 ? '1 compasso' : `${cfg.loopBars} compassos`} a partir do próximo`);
+}
+export function loopUndo() { if (!E.ready) return; const n = E.loopState.layers; E.loopCmd({ cmd: 'undo' }); param('Looper', E.loopState.recording ? 'gravação cancelada' : n ? `camada ${n} desfeita` : 'vazio'); }
+export function loopClear() { if (!E.ready) return; E.loopCmd({ cmd: 'clear' }); param('Looper', 'loop apagado'); }
+/** O loop tem o tamanho do andamento em que foi gravado: mudar o andamento apaga o loop, avisando. */
+function loopTempoGuard() { if (E.ready && (E.loopState.layers || E.loopState.recording)) { E.loopCmd({ cmd: 'clear' }); say('Loop apagado: ele foi gravado em outro andamento.'); } }
+
+/** Liga e desliga o metrônomo (clique em cada tempo, fora da gravação). */
+export function toggleMetro() { cfg.metro = !cfg.metro; save(); changed('transport'); param('Metrônomo', cfg.metro ? 'ligado (toca com o ritmo)' : 'desligado'); }
+/**
+  Gravar. Com o ritmo parado e a contagem ligada: um compasso de metrônomo, e a gravação e o ritmo começam juntos
+  no primeiro tempo. Com o ritmo tocando, grava na hora.
+*/
+export async function startRecording() {
+  if (rec.mr || S.counting) { if (S.counting) { clearTimeout(S.counting); S.counting = 0; say('Contagem cancelada.'); return; } toggleRecord(); return; }
+  if (!E.ready) await E.init();
+  if (R.on || !cfg.countIn || !E.ready) { toggleRecord(); return; }
+  const beat = 60 / cfg.bpm, t0 = E.now + .12;
+  for (let b = 0; b < 4; b++) E.click(t0 + b * beat, b === 0);
+  const at = t0 + 4 * beat;
+  param('Contagem', '1, 2, 3, 4'); say(`Contagem: 1, 2, 3, 4 a ${cfg.bpm} BPM. Grava no próximo tempo.`);
+  S.counting = setTimeout(() => { S.counting = 0; rhythmStart(at); changed('transport'); toggleRecord(); }, Math.max(0, (at - E.now) * 1000 - 30));
+}
 export function toggleJam() {
   cfg.jam = !cfg.jam; save();
-  if (cfg.jam && E.ready && !R.on) R.start();
+  if (cfg.jam && E.ready && !R.on) rhythmStart();
   changed('transport');
   say(cfg.jam ? 'Jam ligada: os acordes seguem o ritmo.' : 'Jam desligada: os acordes ficam no stick esquerdo.');
 }
@@ -244,6 +303,7 @@ export function toggleJam() {
 export function setStyle(id) {
   if (!STYLES[id] || id === cfg.style) return null; const st = STYLES[id];
   const before = { style: cfg.style, bpm: cfg.bpm, swing: cfg.swing, kit: cfg.kit, bass: cfg.bass, harm: cfg.harm };
+  if (st.bpm !== cfg.bpm) loopTempoGuard();
   Object.assign(cfg, { style: id, bpm: st.bpm, swing: st.swing }, st.sound); R.progPos = -1;
   if (E.ready) { E.setKit(cfg.kit); E.harm.setInstrument(cfg.harm); E.setDelayTime(); }
   save(); changed('transport'); changed('mixer'); param('Estilo', `${st.label}, ${st.bpm} BPM`);
@@ -265,7 +325,7 @@ export function tapTempo() {
   const t = performance.now(); if (taps.length && t - taps[taps.length - 1] > 2000) taps.length = 0; taps.push(t); if (taps.length > 5) taps.shift();
   if (taps.length >= 3) { const iv = []; for (let i = 1; i < taps.length; i++) iv.push(taps[i] - taps[i - 1]); setBpm(60000 / (iv.reduce((a, b) => a + b, 0) / iv.length)); }
 }
-export function setBpm(v) { cfg.bpm = clamp(Math.round(v), 60, 180); save(); E.setDelayTime(); changed('transport'); param('Andamento', `${cfg.bpm} BPM`); }
+export function setBpm(v) { const nb = clamp(Math.round(v), 60, 180); if (nb !== cfg.bpm) loopTempoGuard(); cfg.bpm = nb; save(); E.setDelayTime(); changed('transport'); param('Andamento', `${cfg.bpm} BPM`); }
 /** Depois de mudar tom, escala ou 9ª: recalcula o acorde atual. */
 export function harmonyChanged() { S.chord = chordAt(S.chordSlot); S.voicing = voiceChord(S.chord, S.voicing, cfg.ext); if (E.ready) E.harm.setVoicing(S.voicing); save(); changed('harmony'); }
 /** Depois de trocar a configuração inteira (link ou arquivo): reaplica no motor. */

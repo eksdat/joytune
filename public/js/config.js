@@ -4,14 +4,14 @@ import { SCALES, CHORD_SETS } from './theory.js';
 import { LEAD, HARM, BASS, KITS, STYLES, STRINGS, PLAY_MODES } from './sounds.js';
 import { ACTIONS, DEFAULT_MAP, FAMILIES } from './mapping.js';
 
-export const DEFAULT_MIX = { lead: { v: 78, m: false, rev: 30, dly: 18 }, harm: { v: 60, m: false, rev: 40, dly: 0 }, bass: { v: 70, m: false, rev: 6, dly: 0 }, drums: { v: 72, m: false, rev: 12, dly: 0 }, fx: { rev: 70, dly: 50 }, master: { v: 82 } };
+export const DEFAULT_MIX = { lead: { v: 78, m: false, rev: 30, dly: 18 }, harm: { v: 60, m: false, rev: 40, dly: 0 }, bass: { v: 70, m: false, rev: 6, dly: 0 }, drums: { v: 72, m: false, rev: 12, dly: 0 }, fx: { rev: 70, dly: 50 }, loop: { v: 78, m: false }, master: { v: 82 } };
 /** Gatilhos: sensibilidade 0–100 (50 = padrão), zona morta e ponto de força máxima em % do curso; fôlego fixo para gatilho digital. */
 export const DEFAULT_TRIG = { sens: 50, dz: 3, max: 100, digital: 85 };
 /** Guitarra e violão: amplificador (ganho 0–100; graves, médios e agudos em dB), pedais (0–100), capotraste, afinação e velocidade da batida. */
 export const DEFAULT_GTR = { gain: 50, bass: 0, mid: 0, treble: 0, chorus: 0, trem: 0, capo: 0, tuning: 'standard', strum: 50 };
 // Começa em Dó maior, acordes simples e ritmo Pop: o que soa bem para qualquer pessoa logo no primeiro toque.
 export const DEFAULT_CFG = { v: 5, inst: 'sax', harm: 'epiano', bass: 'electric', kit: 'acoustic', mode: 'chord', key: 0, scale: 'major', chords: 'simple', style: 'pop', bpm: 100, swing: .5,
-  jam: true, comp: true, ext: false, duet: 'off', play: 'melody', guitar: 'clean', acoustic: 'nylon', room: 50, delayT: .75, family: 'auto', trig: DEFAULT_TRIG, gtr: DEFAULT_GTR, mix: DEFAULT_MIX, map: DEFAULT_MAP };
+  jam: true, comp: true, ext: false, quant: true, autoStrum: true, metro: false, countIn: true, loopBars: 2, duet: 'off', play: 'melody', guitar: 'clean', acoustic: 'nylon', room: 50, delayT: .75, family: 'auto', trig: DEFAULT_TRIG, gtr: DEFAULT_GTR, mix: DEFAULT_MIX, map: DEFAULT_MAP };
 export const clone = o => JSON.parse(JSON.stringify(o));
 export function validBinding(b) {
   if (!b || typeof b !== 'object') return null;
@@ -33,7 +33,8 @@ export function sanitize(o) {
   pick('play', v => Object.hasOwn(PLAY_MODES, v));
   pick('guitar', v => Object.hasOwn(STRINGS, v) && STRINGS[v].play === 'guitar');
   pick('acoustic', v => Object.hasOwn(STRINGS, v) && STRINGS[v].play === 'acoustic');
-  for (const k of ['jam', 'comp', 'ext']) pick(k, v => typeof v === 'boolean');
+  for (const k of ['jam', 'comp', 'ext', 'quant', 'autoStrum', 'metro', 'countIn']) pick(k, v => typeof v === 'boolean');
+  pick('loopBars', v => [1, 2, 4].includes(v));
   if (o.v >= 5 && Number.isFinite(o.bpm)) c.bpm = clamp(Math.round(o.bpm), 60, 180);
   if (o.v >= 5 && Number.isFinite(o.swing)) c.swing = clamp(o.swing, .5, .75);
   if (Number.isFinite(o.room)) c.room = clamp(Math.round(o.room), 0, 100);
@@ -55,6 +56,8 @@ export function sanitize(o) {
     }
     if (o.mix.fx) for (const k of ['rev', 'dly']) if (Number.isFinite(o.mix.fx[k])) c.mix.fx[k] = clamp(Math.round(o.mix.fx[k]), 0, 100);
     if (o.mix.master && Number.isFinite(o.mix.master.v)) c.mix.master.v = clamp(Math.round(o.mix.master.v), 0, 100);
+    if (o.mix.loop && Number.isFinite(o.mix.loop.v)) c.mix.loop.v = clamp(Math.round(o.mix.loop.v), 0, 100);
+    if (o.mix.loop && typeof o.mix.loop.m === 'boolean') c.mix.loop.m = o.mix.loop.m;
   }
   if (o.map && typeof o.map === 'object' && o.v >= 2) {
     for (const a of ACTIONS) {

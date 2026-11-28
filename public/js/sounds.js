@@ -32,35 +32,36 @@ export const KITS = { acoustic: { label: 'Acústica', lp: 16000 }, tr808: { labe
 /*
   Batidas. p: bateria em 16 passos (x forte, o fraco). bass: [passo, nota do acorde (0 fundamental, 1 terça, 2 quinta,
   3 sétima ou oitava), oitava, duração em passos]. comp: ataques da harmonia [passo, duração, força].
+  strum: batida automática da guitarra e do violão (D para baixo, U para cima; minúscula = mais leve).
   prog: direções do stick que a Jam percorre, um acorde por compasso (0 = ↑, 2 = →, 4 = ↓, 6 = ←; ímpares nas diagonais).
   Nas escalas maiores [0, 2, 4, 6] é I V vi IV; nas menores, i ♭VI ♭III ♭VII. sound: timbres que combinam com o estilo.
 */
 export const STYLES = {
-  pop:     { label: 'Pop', bpm: 100, swing: .5, prog: [0, 2, 4, 6], sound: { kit: 'acoustic', bass: 'electric', harm: 'epiano' },
+  pop:     { label: 'Pop', bpm: 100, swing: .5, strum: 'D...D.U...U.D.U.', prog: [0, 2, 4, 6], sound: { kit: 'acoustic', bass: 'electric', harm: 'epiano' },
              p: { kick: 'x.......x.x.....', snare: '....x.......x...', hatC: 'x.o.x.o.x.o.x.o.' },
              bass: [[0,0,0,2],[2,0,0,2],[4,0,0,2],[6,0,0,2],[8,0,0,2],[10,0,0,2],[12,2,0,2],[14,0,0,2]], comp: [[0,3,.75],[6,2,.6],[8,3,.7],[12,2,.6]] },
-  rock:    { label: 'Rock', bpm: 120, swing: .5, prog: [0, 6, 2, 6], sound: { kit: 'acoustic', bass: 'electric', harm: 'organ' },
+  rock:    { label: 'Rock', bpm: 120, swing: .5, strum: 'D.D.D.D.D.D.D.D.', prog: [0, 6, 2, 6], sound: { kit: 'acoustic', bass: 'electric', harm: 'organ' },
              p: { kick: 'x.....x.x.......', snare: '....x.......x...', hatC: 'x.o.x.o.x.o.x.o.', crash: 'o...............' },
              bass: [[0,0,0,2],[2,0,0,2],[4,0,0,2],[6,0,0,2],[8,0,0,2],[10,0,0,2],[12,0,0,2],[14,0,0,2]], comp: [[0,6,.75],[8,6,.7]] },
-  funk:    { label: 'Funk', bpm: 104, swing: .54, prog: [0, 0, 6, 0], sound: { kit: 'acoustic', bass: 'electric', harm: 'epiano' },
+  funk:    { label: 'Funk', bpm: 104, swing: .54, strum: 'D.uDu.D.dU.uD.u.', prog: [0, 0, 6, 0], sound: { kit: 'acoustic', bass: 'electric', harm: 'epiano' },
              p: { kick: 'x.....x...x..x..', snare: '....x..o.o..x..o', hatC: 'xoxoxoxoxoxoxoxo' },
              bass: [[0,0,0,1.5],[3,0,1,1],[6,0,0,1],[8,2,0,1],[10,0,0,1],[11,3,0,1],[14,0,1,1]], comp: [[2,1,.7],[5,1,.55],[10,1,.7],[13,1,.55]] },
-  reggae:  { label: 'Reggae', bpm: 76, swing: .56, prog: [0, 6, 0, 2], sound: { kit: 'acoustic', bass: 'electric', harm: 'organ' },
+  reggae:  { label: 'Reggae', bpm: 76, swing: .56, strum: '..U...U...U...U.', prog: [0, 6, 0, 2], sound: { kit: 'acoustic', bass: 'electric', harm: 'organ' },
              p: { kick: '........x.......', rim: '........x.......', hatC: 'x.o.x.o.x.o.x.o.' },
              bass: [[0,0,0,3],[4,2,0,2],[8,0,0,2],[11,0,0,1],[12,1,0,3]], comp: [[2,1,.75],[6,1,.75],[10,1,.75],[14,1,.75]] },
-  hiphop:  { label: 'Hip-hop', bpm: 90, swing: .58, prog: [0, 6, 0, 2], sound: { kit: 'acoustic', bass: 'upright', harm: 'epiano' },
+  hiphop:  { label: 'Hip-hop', bpm: 90, swing: .58, strum: 'D.....D...D.....', prog: [0, 6, 0, 2], sound: { kit: 'acoustic', bass: 'upright', harm: 'epiano' },
              p: { kick: 'x......x..x.....', snare: '....x.......x...', hatC: 'x.o.x.o.x.o.x.o.' },
              bass: [[0,0,0,3],[7,0,0,2],[10,2,0,2]], comp: [[0,14,.7]] },
-  house:   { label: 'House', bpm: 124, swing: .5, prog: [4, 6, 0, 2], sound: { kit: 'tr808', bass: 'synth', harm: 'epiano' },
+  house:   { label: 'House', bpm: 124, swing: .5, strum: '..D...D...D...D.', prog: [4, 6, 0, 2], sound: { kit: 'tr808', bass: 'synth', harm: 'epiano' },
              p: { kick: 'x...x...x...x...', clap: '....x.......x...', hatO: '..x...x...x...x.', shaker: 'o.o.o.o.o.o.o.o.' },
              bass: [[2,0,0,1.6],[6,0,0,1.6],[10,0,0,1.6],[14,0,0,1.6]], comp: [[0,1,.7],[3,1,.6],[6,1,.7],[10,1,.6]] },
-  lofi:    { label: 'Lo-fi', bpm: 78, swing: .6, prog: [3, 2, 0, 4], sound: { kit: 'lofi', bass: 'upright', harm: 'epiano' },
+  lofi:    { label: 'Lo-fi', bpm: 78, swing: .6, strum: 'D.......D...u...', prog: [3, 2, 0, 4], sound: { kit: 'lofi', bass: 'upright', harm: 'epiano' },
              p: { kick: 'x......x..x.....', snare: '....x.......x...', hatC: 'x.o.x.o.x.o.x.o.' },
              bass: [[0,0,0,4],[7,2,0,2],[10,0,0,4]], comp: [[0,7,.6],[8,7,.55]] },
-  bossa:   { label: 'Bossa', bpm: 128, swing: .5, prog: [3, 2, 0, 0], sound: { kit: 'acoustic', bass: 'upright', harm: 'epiano' },
+  bossa:   { label: 'Bossa', bpm: 128, swing: .5, strum: 'D..D..D...D.D...', prog: [3, 2, 0, 0], sound: { kit: 'acoustic', bass: 'upright', harm: 'epiano' },
              p: { kick: 'x.....x.x.....x.', rim: 'x..x..x...x.x...', shaker: 'xoooxoooxoooxooo' },
              bass: [[0,0,0,3],[6,2,0,2],[8,0,0,3],[14,2,0,2]], comp: [[0,2,.75],[3,2,.6],[6,2,.7],[10,2,.6],[12,3,.7]] },
-  swing:   { label: 'Electro Swing', bpm: 118, swing: .62, prog: [0, 4, 3, 2], walk: true, sound: { kit: 'acoustic', bass: 'upright', harm: 'brass' },
+  swing:   { label: 'Electro Swing', bpm: 118, swing: .62, strum: 'D...D...D...D...', prog: [0, 4, 3, 2], walk: true, sound: { kit: 'acoustic', bass: 'upright', harm: 'brass' },
              p: { kick: 'x...x...x...x...', snare: '....x.......x...', clap: '....x.......x...', hatC: 'o...o...o...o...', hatO: '..x...x...x...x.' },
              comp: [[2,1,.85],[6,1,.7],[10,1,.85],[14,1,.7]] },
 };

@@ -204,11 +204,25 @@ export class Engine {
     const mhp = ctx.createBiquadFilter(); mhp.type = 'highpass'; mhp.frequency.value = 7000;
     for (const f of [205.3, 304.4, 369.6, 522.7, 540, 800]) { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f * 1.0; const g = ctx.createGain(); g.gain.value = .18; o.connect(g); g.connect(mbp); o.start(); }
     mbp.connect(mhp); mhp.connect(this.metal);
+    // Looper: grava o canal do solo depois do fader e toca no master
+    this.loopOut = ctx.createGain(); this.loopOut.connect(this.masterIn); this.loopState = { layers: 0, recording: false, len: 0 };
+    this.loopAn = ctx.createAnalyser(); this.loopAn.fftSize = 512; this.loopBuf = new Float32Array(512); this.loopOut.connect(this.loopAn);
+    this.loopLoad = this.loadLooper();
     this.applyMix(); this.setDelayTime();
     this.ready = true;
     if (this.onReady) this.onReady();
     return this.resume();
   }
+  async loadLooper() {
+    try {
+      await this.ctx.audioWorklet.addModule(new URL('./worklets/looper.js', import.meta.url));
+      const node = new AudioWorkletNode(this.ctx, 'looper', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+      node.port.onmessage = e => { this.loopState = e.data; if (this.onLoop) this.onLoop(); };
+      this.ch.lead.mute.connect(node); node.connect(this.loopOut); this.looper = node;
+      return true;
+    } catch (e) { return false; }
+  }
+  loopCmd(m) { if (this.looper) this.looper.port.postMessage(m); }
   /** Troca o limitador de reserva pelo processador próprio (worklets/master.js). */
   async loadMaster() {
     try {
@@ -227,6 +241,7 @@ export class Engine {
     this.revRet.gain.setTargetAtTime(cfg.mix.fx.rev / 100 * .9, t, .03);
     this.dlyRet.gain.setTargetAtTime(cfg.mix.fx.dly / 100 * .8, t, .03);
     this.master.gain.setTargetAtTime(faderGain(cfg.mix.master.v), t, .02);
+    if (this.loopOut) this.loopOut.gain.setTargetAtTime(cfg.mix.loop.m ? 0 : faderGain(cfg.mix.loop.v), t, .02);
   }
   setDelayTime() { if (!this.dl) return; const s = clamp(60 / cfg.bpm * cfg.delayT, .05, 1.9); const t = this.ctx.currentTime; this.dl.delayTime.setTargetAtTime(s, t, .05); this.dr.delayTime.setTargetAtTime(s, t, .05); this.guitar.setTempo(cfg.bpm); }
   setKit(id) {
@@ -246,6 +261,7 @@ export class Engine {
     return b;
   }
   setRoom(room) { if (this.ready) this.verb.buffer = this.makeIR(room); }
+  levelLoop() { this.loopAn.getFloatTimeDomainData(this.loopBuf); let p = 0; for (const x of this.loopBuf) { const a = Math.abs(x); if (a > p) p = a; } return p; }
   levelMaster() { this.masterAn.getFloatTimeDomainData(this.mBuf); let p = 0; for (const x of this.mBuf) { const a = Math.abs(x); if (a > p) p = a; } return p; }
   /* utilitários de síntese */
   nz(t, dur, dest) { const s = this.ctx.createBufferSource(); s.buffer = this.noise; s.connect(dest); s.start(t, Math.random() * 1.4, dur + .05); return s; }
@@ -288,6 +304,15 @@ export class Engine {
       case 'crash': { metalHit(.35, 1.4); const hp = this.filt('highpass', 4500), g = this.gain(); this.env(g, t, .28 * vel, 1.4); this.nz(t, 1.5, hp); hp.connect(g); g.connect(out); break; }
       case 'rim': { const g = this.gain(); this.osc('triangle', 1750, t, t + .08, g); this.env(g, t, .32 * vel, .028); g.connect(out); const hp = this.filt('highpass', 3000), g2 = this.gain(); this.env(g2, t, .12 * vel, .01); this.nz(t, .03, hp); hp.connect(g2); g2.connect(out); break; }
     }
+  }
+  /** Clique do metrônomo: vai direto para a saída, sem passar pelo master nem pela gravação. */
+  click(t, accent) {
+    if (!this.ready) return;
+    const c = this.ctx; t = Math.max(t, c.currentTime);
+    if (!this.clickOut) { this.clickOut = this.gain(.32); this.clickOut.connect(c.destination); }
+    const g = this.gain(), o = this.osc('sine', accent ? 1760 : 1320, t, t + .06, g);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(accent ? 1 : .6, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + .05);
+    g.connect(this.clickOut); return o;
   }
   bass(m, t, dur, vel = 1) {
     const c = this.ctx, f = mtof(m), id = cfg.bass, g = this.gain(), lp = this.filt('lowpass', 900, 1); lp.connect(g); g.connect(this.bassBus);

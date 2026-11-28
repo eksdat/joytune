@@ -5,7 +5,7 @@ import { voiceChord } from './theory.js';
 import { cfg, encodePreset, decodePreset, extractCode } from './config.js';
 import { E } from './audio.js';
 import { P, CAL, F, cal, KB, KB_HIT, KB_PLAY_KEYS, getPad, startCal } from './input.js';
-import { S, R, poll, setChordSlot, tapTempo, releaseAll, ringSlots, setStyle, setChordSet } from './music.js';
+import { S, R, poll, setChordSlot, tapTempo, releaseAll, ringSlots, setStyle, setChordSet, toggleMetro, startRecording, loopRecord, loopUndo, loopClear, toggleRhythm } from './music.js';
 import { recs, toggleRecord } from './recorder.js';
 import { on, say } from './bus.js';
 import { createSchematic } from './ui/schematic.js';
@@ -77,6 +77,8 @@ window.addEventListener('keydown', e => {
   KB.add(c); KB_HIT.add(c);
   if (/^Digit[1-8]$/.test(c)) { const n = Number(c.slice(5)) - 1, slots = ringSlots(); if (n < slots.length) setChordSlot(slots[n], false); }
   if (c === 'KeyT') tapTempo();
+  if (c === 'KeyN') toggleMetro();
+  if (c === 'KeyO') loopRecord();
   if (e.key === '?') openSettings('keys');
 });
 window.addEventListener('keyup', e => KB.delete(e.code));
@@ -140,4 +142,4 @@ if ('serviceWorker' in navigator && !IN_FRAME && window.isSecureContext && locat
 }
 
 // Acesso para testes automáticos e depuração
-window.__joytune = { E, S, P, R, cal, recs, schem, setStyle, setChordSet, get cfg() { return cfg; }, get CAL() { return CAL; }, poll, tryStart, setChordSlot, toggleRecord, startCal, encodePreset, decodePreset, applyCode, voiceChord, renderSettings };
+window.__joytune = { E, S, P, R, cal, recs, schem, setStyle, setChordSet, get cfg() { return cfg; }, get CAL() { return CAL; }, poll, tryStart, setChordSlot, toggleRecord, startRecording, loopRecord, loopUndo, loopClear, toggleRhythm, toggleMetro, startCal, encodePreset, decodePreset, applyCode, voiceChord, renderSettings };
