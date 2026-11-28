@@ -1,0 +1,6 @@
+tests/out/
+__pycache__/
+.DS_Store
+.wrangler/
+*.patch
+*.zip

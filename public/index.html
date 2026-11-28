@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JoyTune</title>
+<meta name="description" content="Toque um controle de videogame como instrumento musical.">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JoyTune">
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/main.js"></script>
+<!-- Baixa todos os módulos em paralelo, em vez de um depois do outro -->
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/bus.js">
+<link rel="modulepreload" href="js/config.js">
+<link rel="modulepreload" href="js/fretboard.js">
+<link rel="modulepreload" href="js/guitar.js">
+<link rel="modulepreload" href="js/input.js">
+<link rel="modulepreload" href="js/mapping.js">
+<link rel="modulepreload" href="js/music.js">
+<link rel="modulepreload" href="js/recorder.js">
+<link rel="modulepreload" href="js/rhythm.js">
+<link rel="modulepreload" href="js/songs.js">
+<link rel="modulepreload" href="js/sounds.js">
+<link rel="modulepreload" href="js/theory.js">
+<link rel="modulepreload" href="js/ui/harmony.js">
+<link rel="modulepreload" href="js/ui/install.js">
+<link rel="modulepreload" href="js/ui/knob.js">
+<link rel="modulepreload" href="js/ui/mixer.js">
+<link rel="modulepreload" href="js/ui/schematic.js">
+<link rel="modulepreload" href="js/ui/settings.js">
+<link rel="modulepreload" href="js/ui/shell.js">
+<link rel="modulepreload" href="js/ui/touchpad.js">
+<link rel="modulepreload" href="js/util.js">
+</head>
+<body>
+
+<header class="bar">
+  <div class="bar-start">
+    <img class="logo" src="icons/icon.svg" alt="" width="22" height="22">
+    <span class="app-name">JoyTune</span>
+    <button class="conn" id="conn" type="button" title="Controle e calibração">
+      <i class="led" id="conn-led" aria-hidden="true"></i><span id="conn-name">Nenhum controle</span>
+    </button>
+  </div>
+  <div class="seg play-mode" id="play-mode" role="group" aria-label="O que você toca">
+    <button type="button" data-play="melody" aria-pressed="true">Melodia</button>
+    <button type="button" data-play="guitar" aria-pressed="false">Guitarra</button>
+    <button type="button" data-play="acoustic" aria-pressed="false">Violão</button>
+  </div>
+  <div class="bar-mid">
+    <div class="transport" role="group" aria-label="Transporte">
+      <button class="tb icon" id="btn-play" type="button" aria-label="Tocar ritmo" title="Tocar ritmo (P)"><svg><use href="#i-play"/></svg></button>
+      <button class="tb rec" id="btn-rec" type="button" aria-label="Gravar" title="Gravar (R)"><svg><use href="#i-rec"/></svg><span id="rec-time">Gravar</span></button>
+    </div>
+    <div class="tempo" role="group" aria-label="Andamento">
+      <button class="tb icon step" id="bpm-down" type="button" aria-label="Diminuir andamento">−</button>
+      <label class="bpm"><input id="bpm" type="text" inputmode="numeric" maxlength="3" aria-label="Andamento em batidas por minuto"><span>BPM</span></label>
+      <button class="tb icon step" id="bpm-up" type="button" aria-label="Aumentar andamento">+</button>
+      <button class="tb" id="tap" type="button" title="Toque no ritmo da música (T)">Tap</button>
+      <span class="beats" id="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    </div>
+    <select class="pop" id="style" aria-label="Estilo do ritmo ou música"></select>
+  </div>
+  <div class="bar-end">
+    <button class="tb" id="btn-update" type="button" hidden title="Abrir a versão nova do JoyTune">Atualizar</button>
+    <button class="tb" id="btn-install" type="button" hidden title="Instalar o JoyTune neste aparelho"><svg><use href="#i-install"/></svg><span class="install-l">Instalar</span></button>
+    <button class="tb" id="btn-recs" type="button" aria-label="Gravações" title="Gravações"><svg><use href="#i-list"/></svg><span id="rec-count"></span></button>
+    <button class="tb icon" id="btn-share" type="button" aria-label="Compartilhar configuração" title="Compartilhar"><svg><use href="#i-share"/></svg></button>
+    <button class="tb icon" id="btn-settings" type="button" aria-label="Ajustes" title="Ajustes"><svg><use href="#i-gear"/></svg></button>
+  </div>
+</header>
+
+<main class="main" id="main" data-tab="harm">
+  <section class="stage" aria-label="Controle">
+    <div class="stage-mode seg" role="group" aria-label="Como tocar" hidden>
+      <button type="button" id="mode-pad" aria-pressed="true">Controle</button>
+      <button type="button" id="mode-touch" aria-pressed="false">Tela</button>
+    </div>
+    <div class="diagram-wrap">
+      <div class="diagram" id="diagram">
+        <svg id="schem" viewBox="0 0 1200 640" role="img" aria-label="Esquema do controle mostrando os botões apertados"></svg>
+        <div class="labels" id="labels"></div>
+      </div>
+      <div class="gate" id="gate" hidden>
+        <svg class="gate-icon" aria-hidden="true"><use href="#i-pad"/></svg>
+        <p class="gate-title" id="gate-title"></p>
+        <p class="gate-text" id="gate-text"></p>
+        <button class="btn primary" id="btn-start" type="button">Ativar som</button>
+        <button class="btn primary" id="btn-touch" type="button" hidden>Tocar na tela</button>
+        <p class="gate-note" id="gate-note"></p>
+      </div>
+      <div class="touch" id="touch" aria-label="Controle na tela" hidden>
+        <div class="tp-chords" id="tp-chords" role="group" aria-label="Acordes"></div>
+        <div class="tp-notes" id="tp-notes" role="group" aria-label="Notas"></div>
+        <div class="tp-strings" id="tp-strings" role="group" aria-label="Cordas: passe o dedo para tocar" hidden></div>
+        <div class="tp-bar">
+          <button class="tp-oct" id="tp-oct" type="button">Oitava acima</button>
+          <div class="tp-drums" id="tp-drums" role="group" aria-label="Bateria"></div>
+        </div>
+      </div>
+    </div>
+    <div class="center-keys" id="center-keys"></div>
+    <div class="now">
+      <div class="now-in">
+        <span class="cap">Entrada</span>
+        <span class="in-row"><span class="key" id="in-ctl">—</span><span class="in-fn" id="in-fn"></span></span>
+        <span class="sub num" id="in-detail"></span>
+      </div>
+      <div class="now-note">
+        <span class="cap" id="cap-note">Nota</span>
+        <span class="note" id="now-note">—</span>
+        <span class="sub" id="now-inst"></span>
+      </div>
+      <div class="now-air">
+        <span class="cap" id="cap-air">Fôlego</span>
+        <span class="meter-h" aria-hidden="true"><i id="air-bar"></i></span>
+        <span class="sub num" id="air-val">0%</span>
+      </div>
+      <div class="now-param">
+        <span class="cap" id="param-label">Último ajuste</span>
+        <span class="param" id="param-val">—</span>
+      </div>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button class="link" id="toast-act" type="button" hidden></button></div>
+  </section>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Seções">
+    <button role="tab" type="button" id="tab-harm" data-tab="harm" aria-selected="true" aria-controls="panel-harm">Harmonia</button>
+    <button role="tab" type="button" id="tab-mix" data-tab="mix" aria-selected="false" aria-controls="panel-mix">Mixer</button>
+    <button role="tab" type="button" id="tab-fn" data-tab="fn" aria-selected="false" aria-controls="panel-fn">Funções</button>
+  </nav>
+
+  <section class="side" id="panel-harm" aria-labelledby="h-harm">
+    <header class="ph">
+      <h2 id="h-harm">Harmonia</h2>
+      <div class="ph-tools">
+        <select class="pop" id="key" aria-label="Tom"></select>
+        <select class="pop" id="scale" aria-label="Escala"></select>
+      </div>
+    </header>
+    <div class="song" id="song-box" hidden>
+      <div class="song-h"><span class="song-title" id="song-title"></span><button class="link" id="song-leave" type="button">Sair da música</button></div>
+      <p class="song-meta" id="song-meta"></p>
+      <p class="song-src" id="song-src"></p>
+    </div>
+    <div class="chord-now">
+      <span class="chord" id="chord">Dm7</span>
+      <span class="degree" id="degree"></span>
+    </div>
+    <div class="tones" id="tones" aria-label="Notas do acorde"></div>
+    <div class="shape" id="shape" hidden>
+      <svg class="shape-svg" id="shape-svg" viewBox="0 0 132 144" role="img" aria-labelledby="shape-text"></svg>
+      <div class="shape-info">
+        <span class="cap">Forma no braço</span>
+        <span class="shape-text num" id="shape-text"></span>
+        <span class="shape-sub" id="shape-sub"></span>
+      </div>
+    </div>
+    <h3 class="cap" id="cap-btns">Notas nos botões</h3>
+    <div class="btn-notes" id="btn-notes" aria-labelledby="cap-btns"></div>
+    <h3 class="cap" id="cap-ring">Acordes no stick esquerdo</h3>
+    <div class="ring" id="ring" aria-labelledby="cap-ring">
+      <svg class="ring-svg" viewBox="0 0 300 200" aria-hidden="true"><ellipse class="ring-path" cx="150" cy="100" rx="104" ry="70"/><circle class="ring-well" cx="150" cy="100" r="22"/><line class="ring-vec" id="ring-vec" x1="150" y1="100" x2="150" y2="100"/><circle class="ring-dot" id="ring-dot" cx="150" cy="100" r="5"/></svg>
+    </div>
+    <div class="jam-row">
+      <label class="switch-row"><span id="jam-label">Progressão automática (Jam)</span><span class="switch"><input type="checkbox" id="jam"><span class="track"></span></span></label>
+      <ol class="prog" id="prog" aria-label="Progressão da Jam"></ol>
+    </div>
+    <div class="opts">
+      <div class="opt" id="opt-mode"><span id="l-mode">Botões tocam</span><div class="seg" role="group" aria-labelledby="l-mode"><button type="button" id="mode-chord">Acorde</button><button type="button" id="mode-scale">Escala</button></div></div>
+      <div class="opt" id="opt-duet"><label for="duet">Segunda voz</label><select class="pop" id="duet"><option value="off">Desligada</option><option value="third">Terças abaixo</option><option value="sixth">Sextas abaixo</option><option value="octave">Oitava abaixo</option></select></div>
+      <label class="opt switch-row"><span>Acordes com 9ª</span><span class="switch"><input type="checkbox" id="ext"><span class="track"></span></span></label>
+      <label class="opt switch-row"><span>Acompanhamento no ritmo</span><span class="switch"><input type="checkbox" id="comp"><span class="track"></span></span></label>
+    </div>
+  </section>
+
+  <section class="console" id="panel-mix" aria-label="Mixer"></section>
+
+  <section class="legend" id="panel-fn" aria-label="Funções dos botões"></section>
+</main>
+
+<dialog class="sheet" id="dlg-settings" aria-labelledby="t-settings">
+  <div class="sheet-in">
+    <nav class="snav" role="tablist" aria-label="Ajustes">
+      <h2 id="t-settings">Ajustes</h2>
+      <button role="tab" type="button" data-pane="pad" aria-selected="true">Controle</button>
+      <button role="tab" type="button" data-pane="map" aria-selected="false">Botões</button>
+      <button role="tab" type="button" data-pane="sound" aria-selected="false">Som</button>
+      <button role="tab" type="button" data-pane="share" aria-selected="false">Compartilhar</button>
+      <button role="tab" type="button" data-pane="keys" aria-selected="false">Teclado e ajuda</button>
+      <button role="tab" type="button" data-pane="app" aria-selected="false">App</button>
+    </nav>
+    <div class="spanes">
+      <button class="tb icon close" type="button" data-close aria-label="Fechar"><svg><use href="#i-close"/></svg></button>
+
+      <section class="spane" data-pane="pad" role="tabpanel">
+        <h3>Controle</h3>
+        <p class="pad-name" id="pad-name"></p>
+        <p class="muted" id="pad-sub"></p>
+        <div class="form-row"><label for="fam">Tipo de controle</label><select class="pop" id="fam"></select></div>
+        <div class="form-row"><span>Botões trocados ou sem resposta?</span><button class="btn" id="cal-start" type="button">Calibrar controle</button></div>
+        <h4>Teste</h4>
+        <p class="muted">Aperte os botões: cada um acende aqui.</p>
+        <div class="tester" id="tester"></div>
+        <h4>Gatilhos</h4>
+        <p class="muted" id="trig-kind"></p>
+        <div id="trig-analog">
+          <div class="form-row"><label for="r-tsens">Sensibilidade</label><span class="range-out"><input type="range" id="r-tsens" min="0" max="100" step="1"><output id="o-tsens" for="r-tsens"></output></span></div>
+          <div class="form-row"><label for="r-tdz">Zona morta</label><span class="range-out"><input type="range" id="r-tdz" min="0" max="25" step="1"><output id="o-tdz" for="r-tdz"></output></span></div>
+          <div class="form-row"><label for="r-tmax">Força máxima em</label><span class="range-out"><input type="range" id="r-tmax" min="50" max="100" step="1"><output id="o-tmax" for="r-tmax"></output></span></div>
+        </div>
+        <div id="trig-digital" hidden>
+          <div class="form-row"><label for="r-tdig">Fôlego ao apertar</label><span class="range-out"><input type="range" id="r-tdig" min="30" max="100" step="1"><output id="o-tdig" for="r-tdig"></output></span></div>
+        </div>
+        <div class="trig-test" aria-hidden="true">
+          <span class="tt-l" id="tt-l0">LT</span><span class="tt-bars"><span class="tt-bar raw"><i id="tt-r0"></i></span><span class="tt-bar out"><i id="tt-o0"></i></span></span>
+          <span class="tt-l" id="tt-l1">RT</span><span class="tt-bars"><span class="tt-bar raw"><i id="tt-r1"></i></span><span class="tt-bar out"><i id="tt-o1"></i></span></span>
+        </div>
+        <p class="tt-legend"><span class="sw raw"></span>Quanto você apertou <span class="sw out"></span>Fôlego que sai</p>
+        <div class="form-end start"><button class="btn" id="trig-reset" type="button">Restaurar gatilhos</button></div>
+      </section>
+
+      <section class="spane" data-pane="map" role="tabpanel" hidden>
+        <h3>Botões</h3>
+        <p class="muted">Escolha uma função, clique em Alterar e aperte o botão novo. Se ele já tinha função, as duas trocam de lugar.</p>
+        <div id="map-list"></div>
+        <div class="form-end"><button class="btn" id="map-reset" type="button">Restaurar padrão</button></div>
+      </section>
+
+      <section class="spane" data-pane="sound" role="tabpanel" hidden>
+        <h3>Som</h3>
+        <div class="form-row"><label for="r-swing">Swing</label><span class="range-out"><input type="range" id="r-swing" min="50" max="75" step="1"><output id="o-swing" for="r-swing"></output></span></div>
+        <div class="form-row"><label for="r-room">Tamanho do reverb</label><span class="range-out"><input type="range" id="r-room" min="0" max="100" step="1"><output id="o-room" for="r-room"></output></span></div>
+        <div class="form-row"><label for="delay-time">Tempo do eco</label><select class="pop" id="delay-time"><option value="0.75">Colcheia pontuada</option><option value="0.5">Colcheia</option><option value="0.25">Semicolcheia</option><option value="1">Uma batida</option></select></div>
+        <h4>Atraso entre o dedo e o som</h4>
+        <dl class="lat">
+          <dt>Leitura do controle</dt><dd id="lat-in">—</dd>
+          <dt>Processamento de áudio</dt><dd id="lat-buf">—</dd>
+          <dt>Saída de áudio</dt><dd id="lat-out">—</dd>
+          <dt>Total estimado</dt><dd id="lat-total">—</dd>
+        </dl>
+        <p class="muted">Para menos atraso, use o controle por cabo e fone com fio. Fones Bluetooth costumam somar mais de 100 ms.</p>
+      </section>
+
+      <section class="spane" data-pane="share" role="tabpanel" hidden>
+        <h3>Compartilhar</h3>
+        <p class="muted">O link leva timbres, mixer, tom, escala, ritmo e funções dos botões. Nada é enviado a servidor.</p>
+        <label class="field-l" for="share-link" id="share-label">Link</label>
+        <div class="inline"><input type="text" id="share-link" readonly><button class="btn primary" id="share-copy" type="button">Copiar</button></div>
+        <label class="field-l" for="share-in">Abrir configuração recebida</label>
+        <div class="inline"><input type="text" id="share-in" placeholder="Cole o link ou o código"><button class="btn" id="share-apply" type="button">Aplicar</button></div>
+        <div class="inline"><button class="btn" id="file-export" type="button">Exportar arquivo</button><label class="btn file-btn">Importar arquivo<input type="file" id="file-import" accept=".json,application/json"></label></div>
+      </section>
+
+      <section class="spane" data-pane="app" role="tabpanel" hidden>
+        <h3>App</h3>
+        <p id="install-status"></p>
+        <div class="form-end start"><button class="btn primary" id="install-go" type="button" hidden>Instalar o JoyTune</button></div>
+        <h4>Sem internet</h4>
+        <p class="muted" id="install-offline"></p>
+        <h4>Controle no celular</h4>
+        <p class="muted">Android e iPhone reconhecem controles Xbox, PlayStation e outros compatíveis por Bluetooth. Pareie nas configurações de Bluetooth do aparelho, volte ao JoyTune e aperte qualquer botão. Sem controle, use Tela, ao lado do esquema.</p>
+        <p class="muted" id="install-version"></p>
+      </section>
+
+      <section class="spane" data-pane="keys" role="tabpanel" hidden>
+        <h3>Teclado e ajuda</h3>
+        <table class="table" id="help-table"></table>
+        <h4>Sem controle, pelo teclado</h4>
+        <table class="table">
+          <tr><td><kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> <kbd>Ç</kbd></td><td>Notas</td></tr>
+          <tr><td><kbd>Espaço</kbd></td><td>Fôlego</td></tr>
+          <tr><td><kbd>E</kbd></td><td>Seção de harmonia</td></tr>
+          <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>Curva, vibrato e abafado</td></tr>
+          <tr><td><kbd>1</kbd> a <kbd>8</kbd></td><td>Acordes</td></tr>
+          <tr><td><kbd>S</kbd> <kbd>A</kbd> <kbd>D</kbd> <kbd>W</kbd></td><td>Bumbo, caixa, chimbal e chimbal aberto (com <kbd>Q</kbd>: segundo banco)</td></tr>
+          <tr><td><kbd>I</kbd> <kbd>F</kbd></td><td>Oitava acima e queda</td></tr>
+          <tr><td><kbd>P</kbd> <kbd>G</kbd> <kbd>M</kbd> <kbd>R</kbd> <kbd>T</kbd></td><td>Ritmo, Jam, instrumento, gravar e tap</td></tr>
+        </table>
+      </section>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="sheet small" id="dlg-recs" aria-labelledby="t-recs">
+  <header class="sheet-h"><h2 id="t-recs">Gravações</h2><button class="tb icon" type="button" data-close aria-label="Fechar"><svg><use href="#i-close"/></svg></button></header>
+  <div class="sheet-b" id="rec-list"></div>
+</dialog>
+
+<dialog class="sheet small" id="dlg-cal" aria-labelledby="t-cal">
+  <header class="sheet-h"><h2 id="t-cal">Calibrar controle</h2></header>
+  <div class="sheet-b">
+    <p class="muted" id="cal-step"></p>
+    <p class="cal-big" id="cal-big"></p>
+    <p class="muted" id="cal-sub"></p>
+    <progress id="cal-bar" max="21" value="0"></progress>
+    <div class="form-end"><button class="btn" id="cal-skip" type="button">Não tenho este botão</button><button class="btn" id="cal-cancel" type="button">Cancelar</button></div>
+  </div>
+</dialog>
+<!-- Ícones. Fica no fim do body para nunca virar item da grade do layout, nem com o CSS de outra versão em cache. -->
+<svg class="sprite" width="0" height="0" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 20 20"><path d="M6.5 4.6v10.8c0 .6.6.9 1.1.6l8.2-5.4c.4-.3.4-.9 0-1.2L7.6 4c-.5-.3-1.1 0-1.1.6z" fill="currentColor"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-rec" viewBox="0 0 20 20"><circle cx="10" cy="10" r="5" fill="currentColor"/></symbol>
+  <symbol id="i-list" viewBox="0 0 20 20"><path d="M4 5.5h12M4 10h12M4 14.5h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="i-share" viewBox="0 0 20 20"><path d="M10 12.5V3.5M6.8 6.5 10 3.3l3.2 3.2M6 9H5a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1h-1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 20 20"><path d="M10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M8.6 2.8h2.8l.4 2 1.4.8 1.9-.7 1.4 2.4-1.5 1.3v1.6l1.5 1.3-1.4 2.4-1.9-.7-1.4.8-.4 2H8.6l-.4-2-1.4-.8-1.9.7-1.4-2.4 1.5-1.3V9.2L3.5 7.9l1.4-2.4 1.9.7 1.4-.8z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-install" viewBox="0 0 20 20"><path d="M10 3.5v9M6.5 9.2 10 12.7l3.5-3.5M4.5 15.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-close" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-pad" viewBox="0 0 24 24"><path d="M7.5 7h9c2.5 0 4 1.6 4.6 4.3l.8 4.1c.4 2-1.5 3.3-3 2.1L16.4 15H7.6l-2.5 2.5c-1.5 1.2-3.4-.1-3-2.1l.8-4.1C3.5 8.6 5 7 7.5 7z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/><path d="M7 10v3M5.5 11.5h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="16" cy="10.6" r=".9" fill="currentColor"/><circle cx="17.6" cy="12.5" r=".9" fill="currentColor"/></symbol>
+</svg>
+</body>
+</html>

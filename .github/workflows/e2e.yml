@@ -1,0 +1,41 @@
+name: e2e
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+      - name: Instalar Playwright e Chromium
+        run: |
+          pip install -r tests/requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Formas de acorde
+        run: node tests/test_fretboard.mjs
+      - name: Testes de ponta a ponta
+        run: python tests/test_e2e.py
+      - name: Capturas de tela
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: capturas
+          path: tests/out/
+          retention-days: 7
